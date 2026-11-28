@@ -604,7 +604,7 @@ export function TopToolbar({
                   className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-amber-200 transition hover:bg-amber-500/15"
                 >
                   <FolderOpen className="h-4 w-4 shrink-0 text-amber-400" />
-                  <span className="flex-1">مشاريعي / حفظ</span>
+                  <span className="flex-1">التصاميم</span>
                   {hasUnsavedChanges && (
                     <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
                   )}

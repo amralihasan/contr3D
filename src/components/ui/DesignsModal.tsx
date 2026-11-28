@@ -199,7 +199,7 @@ function DesignsModalContent({
             <div className="flex items-center gap-2">
               <FolderOpen className="h-5 w-5 text-amber-400" />
               <h2 className="text-base font-extrabold text-white sm:text-lg">
-                مشاريعي وحفظ التصاميم
+                التصاميم
               </h2>
               {hasUnsavedChanges && (
                 <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
