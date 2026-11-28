@@ -11,6 +11,7 @@ import { AuthGate } from './components/ui/AuthGate'
 import { DesignsModal } from './components/ui/DesignsModal'
 import { EcommerceExportModal } from './components/ui/EcommerceExportModal'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
+import { PricingSettingsPage } from './components/PricingSettingsPage'
 import { PartsSidebar } from './components/ui/PartsSidebar'
 import { PropertiesPanel } from './components/ui/PropertiesPanel'
 import { QuickActionMenu } from './components/ui/QuickActionMenu'
@@ -34,6 +35,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
   const [quickSaveStatus, setQuickSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const quickSaveTimerRef = useRef<number | null>(null)
   const [workshopReportOpen, setWorkshopReportOpen] = useState(false)
+  const [pricingSettingsOpen, setPricingSettingsOpen] = useState(false)
   const [ecommerceExportOpen, setEcommerceExportOpen] = useState(false)
   const [refImageOpen, setRefImageOpen] = useState(false)
   const [mobilePartsOpen, setMobilePartsOpen] = useState(false)
@@ -261,6 +263,8 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
           setContextMenuPos(null)
         } else if (ecommerceExportOpen) {
           setEcommerceExportOpen(false)
+        } else if (pricingSettingsOpen) {
+          setPricingSettingsOpen(false)
         } else if (workshopReportOpen) {
           setWorkshopReportOpen(false)
         } else if (designsModalOpen) {
@@ -303,6 +307,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
     activeReferenceEdge,
     designsModalOpen,
     workshopReportOpen,
+    pricingSettingsOpen,
     ecommerceExportOpen,
     contextMenuPos,
   ])
@@ -323,6 +328,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
         onQuickSave={() => void handleQuickSave()}
         quickSaveStatus={quickSaveStatus}
         onOpenWorkshopReport={() => setWorkshopReportOpen(true)}
+        onOpenPricingSettings={() => setPricingSettingsOpen(true)}
         onOpenEcommerceExport={() => setEcommerceExportOpen(true)}
         refImageOpen={refImageOpen}
         onToggleRefImage={() => setRefImageOpen((v) => !v)}
@@ -498,6 +504,11 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
       <WorkshopReportModal
         open={workshopReportOpen}
         onClose={() => setWorkshopReportOpen(false)}
+        onOpenPricingSettings={() => setPricingSettingsOpen(true)}
+      />
+      <PricingSettingsPage
+        open={pricingSettingsOpen}
+        onClose={() => setPricingSettingsOpen(false)}
       />
       <EcommerceExportModal
         open={ecommerceExportOpen}

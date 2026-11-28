@@ -1,0 +1,129 @@
+import { create } from 'zustand'
+
+export type LaborMode = 'per_sheet' | 'percentage' | 'fixed'
+
+export interface PricingSettings {
+  sheetWidth: number
+  sheetHeight: number
+  wastePercent: number
+  sheetPrice18mm: number
+  backSheetPrice6mm: number
+  cuttingPricePerSheet: number
+  edgeBandingPricePerMeter: number
+  hingePrice: number
+  drawerSlidePrice: number
+  handlePrice: number
+  legSetPrice: number
+  consumablesFixed: number
+  laborMode: LaborMode
+  laborValue: number
+  profitMarginPercent: number
+}
+
+const PRICING_STORE_KEY = 'contr3d_pricing_settings_v1'
+
+export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
+  sheetWidth: 122,
+  sheetHeight: 244,
+  wastePercent: 15,
+  sheetPrice18mm: 1800,
+  backSheetPrice6mm: 600,
+  cuttingPricePerSheet: 150,
+  edgeBandingPricePerMeter: 15,
+  hingePrice: 45,
+  drawerSlidePrice: 150,
+  handlePrice: 35,
+  legSetPrice: 120,
+  consumablesFixed: 150,
+  laborMode: 'per_sheet',
+  laborValue: 500,
+  profitMarginPercent: 30,
+}
+
+function readNum(raw: unknown, fallback: number, min = 0): number {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw >= min ? raw : fallback
+}
+
+function sanitizePricingSettings(raw: unknown): PricingSettings {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_PRICING_SETTINGS }
+  }
+  const obj = raw as Record<string, unknown>
+  const laborMode: LaborMode =
+    obj.laborMode === 'percentage' || obj.laborMode === 'fixed' ? obj.laborMode : 'per_sheet'
+
+  return {
+    sheetWidth: readNum(obj.sheetWidth, DEFAULT_PRICING_SETTINGS.sheetWidth, 10),
+    sheetHeight: readNum(obj.sheetHeight, DEFAULT_PRICING_SETTINGS.sheetHeight, 10),
+    wastePercent: readNum(obj.wastePercent, DEFAULT_PRICING_SETTINGS.wastePercent, 0),
+    sheetPrice18mm: readNum(obj.sheetPrice18mm, DEFAULT_PRICING_SETTINGS.sheetPrice18mm, 0),
+    backSheetPrice6mm: readNum(obj.backSheetPrice6mm, DEFAULT_PRICING_SETTINGS.backSheetPrice6mm, 0),
+    cuttingPricePerSheet: readNum(
+      obj.cuttingPricePerSheet,
+      DEFAULT_PRICING_SETTINGS.cuttingPricePerSheet,
+      0
+    ),
+    edgeBandingPricePerMeter: readNum(
+      obj.edgeBandingPricePerMeter,
+      DEFAULT_PRICING_SETTINGS.edgeBandingPricePerMeter,
+      0
+    ),
+    hingePrice: readNum(obj.hingePrice, DEFAULT_PRICING_SETTINGS.hingePrice, 0),
+    drawerSlidePrice: readNum(obj.drawerSlidePrice, DEFAULT_PRICING_SETTINGS.drawerSlidePrice, 0),
+    handlePrice: readNum(obj.handlePrice, DEFAULT_PRICING_SETTINGS.handlePrice, 0),
+    legSetPrice: readNum(obj.legSetPrice, DEFAULT_PRICING_SETTINGS.legSetPrice, 0),
+    consumablesFixed: readNum(obj.consumablesFixed, DEFAULT_PRICING_SETTINGS.consumablesFixed, 0),
+    laborMode,
+    laborValue: readNum(obj.laborValue, DEFAULT_PRICING_SETTINGS.laborValue, 0),
+    profitMarginPercent: readNum(
+      obj.profitMarginPercent,
+      DEFAULT_PRICING_SETTINGS.profitMarginPercent,
+      0
+    ),
+  }
+}
+
+function loadInitialSettings(): PricingSettings {
+  try {
+    const raw = window.localStorage.getItem(PRICING_STORE_KEY)
+    if (!raw) return { ...DEFAULT_PRICING_SETTINGS }
+    return sanitizePricingSettings(JSON.parse(raw))
+  } catch {
+    return { ...DEFAULT_PRICING_SETTINGS }
+  }
+}
+
+function persistSettings(settings: PricingSettings): void {
+  try {
+    window.localStorage.setItem(PRICING_STORE_KEY, JSON.stringify(settings))
+  } catch {
+    // تجاهل أخطاء امتلاء التخزين المحلي
+  }
+}
+
+interface PricingStoreState {
+  settings: PricingSettings
+  updateSettings: (patch: Partial<PricingSettings>) => void
+  saveSettings: () => void
+  resetDefaults: () => void
+}
+
+export const usePricingStore = create<PricingStoreState>((set, get) => ({
+  settings: loadInitialSettings(),
+
+  updateSettings: (patch) => {
+    const next = sanitizePricingSettings({ ...get().settings, ...patch })
+    persistSettings(next)
+    set({ settings: next })
+  },
+
+  saveSettings: () => {
+    persistSettings(get().settings)
+  },
+
+  resetDefaults: () => {
+    const next = { ...DEFAULT_PRICING_SETTINGS }
+    persistSettings(next)
+    set({ settings: next })
+  },
+}))

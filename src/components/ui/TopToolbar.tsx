@@ -1,5 +1,6 @@
 import {
   Box,
+  Calculator,
   Camera,
   Check,
   ChevronDown,
@@ -40,6 +41,7 @@ interface TopToolbarProps {
   onQuickSave: () => void
   quickSaveStatus: 'idle' | 'saving' | 'saved'
   onOpenWorkshopReport: () => void
+  onOpenPricingSettings: () => void
   onOpenEcommerceExport: () => void
   refImageOpen: boolean
   onToggleRefImage: () => void
@@ -55,6 +57,7 @@ export function TopToolbar({
   onQuickSave,
   quickSaveStatus,
   onOpenWorkshopReport,
+  onOpenPricingSettings,
   onOpenEcommerceExport,
   refImageOpen,
   onToggleRefImage,
@@ -552,6 +555,16 @@ export function TopToolbar({
         >
           <ClipboardList className="h-4 w-4 text-emerald-300" />
           <span className="hidden xl:inline">تقرير الورشة</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenPricingSettings}
+          className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-[0.98]"
+          title="إعدادات التسعير وحساب التكلفة وسعر البيع"
+        >
+          <Calculator className="h-4 w-4 text-amber-300" />
+          <span className="hidden sm:inline">التسعير</span>
         </button>
 
         <button

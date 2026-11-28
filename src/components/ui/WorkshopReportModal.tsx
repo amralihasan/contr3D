@@ -21,6 +21,7 @@ import {
 } from '../../utils/costCalculator'
 import { buildCutListReport } from '../../utils/cutList'
 import { computeOverallDimensions } from '../../utils/dimensions'
+import { formatCurrencyEgp, useLiveDesignPricing } from '../../utils/pricingCalculator'
 import { DEFAULT_KERF_CM, optimizeSheetNesting } from '../../utils/sheetOptimizer'
 import {
   DEFAULT_PRICING_CONFIG,
@@ -32,6 +33,7 @@ import { SheetNestingDiagram } from './SheetNestingDiagram'
 interface WorkshopReportModalProps {
   open: boolean
   onClose: () => void
+  onOpenPricingSettings?: () => void
 }
 
 type ReportTab = 'cutlist' | 'nesting' | 'cost' | 'export'
@@ -113,14 +115,30 @@ function captureViewportScreenshot(): string | null {
   }
 }
 
-export function WorkshopReportModal({ open, onClose }: WorkshopReportModalProps) {
+export function WorkshopReportModal({
+  open,
+  onClose,
+  onOpenPricingSettings,
+}: WorkshopReportModalProps) {
   if (!open) return null
-  return <WorkshopReportModalContent onClose={onClose} />
+  return (
+    <WorkshopReportModalContent
+      onClose={onClose}
+      onOpenPricingSettings={onOpenPricingSettings}
+    />
+  )
 }
 
-function WorkshopReportModalContent({ onClose }: { onClose: () => void }) {
+function WorkshopReportModalContent({
+  onClose,
+  onOpenPricingSettings,
+}: {
+  onClose: () => void
+  onOpenPricingSettings?: () => void
+}) {
   const panels = useDesignStore((s) => s.panels)
   const currentDesignName = useDesignStore((s) => s.currentDesignName)
+  const livePricing = useLiveDesignPricing()
 
   const [activeTab, setActiveTab] = useState<ReportTab>('cutlist')
   const [kerfCm, setKerfCm] = useState<number>(DEFAULT_KERF_CM)
@@ -321,6 +339,37 @@ function WorkshopReportModalContent({ onClose }: { onClose: () => void }) {
                 {/* التبويب 1: كشف التقطيع + شريط الحرف */}
                 {activeTab === 'cutlist' && (
                   <div className="space-y-5">
+                    {/* بطاقة عرض سعر البيع الإجمالي المحسوب من إعدادات التسعير */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-4 text-xs">
+                        <div>
+                          <span className="text-slate-400">إجمالي تكلفة التصنيع: </span>
+                          <span className="tabular-nums font-extrabold text-amber-300">
+                            {formatCurrencyEgp(livePricing.totalManufacturingCost)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-300">سعر البيع المقترح: </span>
+                          <span className="tabular-nums text-sm font-extrabold text-emerald-300">
+                            {formatCurrencyEgp(livePricing.suggestedSellingPrice)}
+                          </span>
+                        </div>
+                      </div>
+                      {onOpenPricingSettings && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose()
+                            onOpenPricingSettings()
+                          }}
+                          className="flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-slate-900/90 px-3 text-xs font-bold text-emerald-200 transition hover:bg-slate-800"
+                        >
+                          <Calculator className="h-3.5 w-3.5" />
+                          <span>تعديل إعدادات التسعير</span>
+                        </button>
+                      )}
+                    </div>
+
                     <div className="overflow-x-auto rounded-2xl border border-slate-800">
                       <table className="w-full min-w-[680px] text-right text-xs">
                         <thead className="bg-slate-950 text-slate-300">
