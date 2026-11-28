@@ -455,7 +455,7 @@ function AiDesignModalContent({ onClose }: { onClose: () => void }) {
                     saveGeminiModel(val)
                   }
                 }}
-                placeholder="مثال: gemini-2.5-pro-preview-03-25"
+                placeholder="مثال: gemini-3.1-pro-preview"
                 className="mt-2 h-10 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 font-mono text-xs text-white outline-none focus:border-violet-400"
               />
             )}

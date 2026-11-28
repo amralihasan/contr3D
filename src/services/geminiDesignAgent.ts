@@ -9,20 +9,26 @@ import { sanitizePanels } from '../utils/storage'
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'gemini_api_key'
 export const GEMINI_MODEL_STORAGE_KEY = 'gemini_model'
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro'
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.1-pro-preview'
+
+const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-2.5-pro',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+])
 
 export const GEMINI_PRESET_MODELS = [
   {
-    id: 'gemini-2.5-pro',
-    label: 'gemini-2.5-pro — (الأدق للتصاميم والصور المعقدة - مُوصى به)',
+    id: 'gemini-3.1-pro-preview',
+    label: 'gemini-3.1-pro-preview — (الأدق للتصاميم والصور المعقدة - مُوصى به)',
   },
   {
-    id: 'gemini-2.5-flash',
-    label: 'gemini-2.5-flash — (سريع للتصاميم البسيطة)',
+    id: 'gemini-3.8-flash',
+    label: 'gemini-3.8-flash — (متوازن وسريع للتصاميم الهندسية)',
   },
   {
-    id: 'gemini-2.0-flash',
-    label: 'gemini-2.0-flash — (خيار بديل سريع)',
+    id: 'gemini-3.5-flash-lite',
+    label: 'gemini-3.5-flash-lite — (الأسرع والأقل تكلفة للتصاميم البسيطة)',
   },
 ] as const
 
@@ -80,7 +86,13 @@ export function saveGeminiApiKey(apiKey: string): void {
 export function getStoredGeminiModel(): string {
   try {
     const saved = window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim()
-    if (saved) return saved
+    if (saved) {
+      if (DEPRECATED_GEMINI_MODELS.has(saved)) {
+        window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, DEFAULT_GEMINI_MODEL)
+        return DEFAULT_GEMINI_MODEL
+      }
+      return saved
+    }
   } catch {
     // تجاهل أخطاء الوصول للتخزين المحلي
   }
@@ -88,7 +100,9 @@ export function getStoredGeminiModel(): string {
 }
 
 export function saveGeminiModel(model: string): void {
-  const trimmed = model.trim() || DEFAULT_GEMINI_MODEL
+  const raw = model.trim()
+  const trimmed =
+    !raw || DEPRECATED_GEMINI_MODELS.has(raw) ? DEFAULT_GEMINI_MODEL : raw
   try {
     window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, trimmed)
   } catch {
