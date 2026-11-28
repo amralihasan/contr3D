@@ -11,6 +11,7 @@ import {
   DraftingCompass,
   Eye,
   EyeOff,
+  FilePlus,
   FileSpreadsheet,
   FolderOpen,
   ImageDown,
@@ -113,6 +114,8 @@ export function TopToolbar({
   const lastSaveKind = useDesignStore((s) => s.lastSaveKind)
   const autoSaveEnabled = useDesignStore((s) => s.autoSaveEnabled)
   const toggleAutoSave = useDesignStore((s) => s.toggleAutoSave)
+  const newEmptyDesign = useDesignStore((s) => s.newEmptyDesign)
+  const panelsCount = useDesignStore((s) => s.panels.length)
   const selectedPanelIds = useDesignStore((s) => s.selectedPanelIds)
 
   const formatSaveTime = (ts: number) => {
@@ -249,6 +252,59 @@ export function TopToolbar({
             aria-label="إعادة"
           >
             <Redo2 className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mx-0.5 h-5 w-px shrink-0 bg-slate-800" />
+
+        {/* اختصارات المشروع السريعة: تصميم جديد، حفظ سريع، التصاميم */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                hasUnsavedChanges &&
+                panelsCount > 0 &&
+                !window.confirm(
+                  'توجد تعديلات غير محفوظة في التصميم الحالي. هل تريد بدء تصميم جديد فارغ؟'
+                )
+              ) {
+                return
+              }
+              newEmptyDesign()
+            }}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
+            title="تصميم جديد"
+            aria-label="تصميم جديد"
+          >
+            <FilePlus className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onQuickSave}
+            disabled={quickSaveStatus === 'saving'}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-35"
+            title="حفظ سريع (Ctrl+S)"
+            aria-label="حفظ سريع"
+          >
+            {quickSaveStatus === 'saving' ? (
+              <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
+            ) : quickSaveStatus === 'saved' ? (
+              <Check className="h-4 w-4 text-emerald-300" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenDesignsModal}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
+            title="فتح التصاميم"
+            aria-label="فتح التصاميم"
+          >
+            <FolderOpen className="h-4 w-4" />
           </button>
         </div>
       </div>
