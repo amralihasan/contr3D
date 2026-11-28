@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   CheckCircle2,
+  Cpu,
   ImagePlus,
   KeyRound,
   Loader2,
@@ -12,10 +13,14 @@ import {
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_PRESET_MODELS,
   generateDesignFromImage,
   getStoredGeminiApiKey,
+  getStoredGeminiModel,
   hasLocalGeminiApiKey,
   saveGeminiApiKey,
+  saveGeminiModel,
 } from '../services/geminiDesignAgent'
 import { useDesignStore } from '../store/useDesignStore'
 
@@ -69,6 +74,15 @@ function AiDesignModalContent({ onClose }: { onClose: () => void }) {
   const [apiKeyInput, setApiKeyInput] = useState(() => getStoredGeminiApiKey())
   const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getStoredGeminiApiKey()))
   const [editingApiKey, setEditingApiKey] = useState(() => !getStoredGeminiApiKey())
+
+  const initialSavedModel = getStoredGeminiModel()
+  const isInitialPreset = GEMINI_PRESET_MODELS.some((m) => m.id === initialSavedModel)
+  const [modelSelect, setModelSelect] = useState<string>(() =>
+    isInitialPreset ? initialSavedModel : '__custom__'
+  )
+  const [customModelName, setCustomModelName] = useState<string>(() =>
+    isInitialPreset ? '' : initialSavedModel
+  )
 
   const [isGenerating, setIsGenerating] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -130,6 +144,16 @@ function AiDesignModalContent({ onClose }: { onClose: () => void }) {
       return
     }
 
+    const resolvedModel =
+      modelSelect === '__custom__'
+        ? customModelName.trim() || DEFAULT_GEMINI_MODEL
+        : modelSelect
+    if (modelSelect === '__custom__' && !customModelName.trim()) {
+      setErrorMessage('يرجى كتابة اسم الموديل المخصص أو اختيار موديل من القائمة.')
+      return
+    }
+    saveGeminiModel(resolvedModel)
+
     if (apiKeyInput.trim()) {
       saveGeminiApiKey(apiKeyInput.trim())
       setHasSavedKey(true)
@@ -143,6 +167,7 @@ function AiDesignModalContent({ onClose }: { onClose: () => void }) {
         imageBase64,
         mimeType: imageMimeType,
         apiKey: activeKey,
+        model: resolvedModel,
         widthCm: parseOptionalDim(widthCm),
         heightCm: parseOptionalDim(heightCm),
         depthCm: parseOptionalDim(depthCm),
@@ -385,6 +410,55 @@ function AiDesignModalContent({ onClose }: { onClose: () => void }) {
               placeholder='مثال: "استخدم لون خشبي مع أبيض"، "أضف 4 أرفف داخلية ودرجين بالأسفل"'
               className="w-full resize-none rounded-2xl border border-slate-700 bg-slate-950/70 px-3 py-2.5 text-xs font-medium text-white outline-none placeholder:text-slate-500 focus:border-violet-400"
             />
+          </div>
+
+          {/* اختيار الموديل المستخدم (AI Model) */}
+          <div className="rounded-2xl border border-slate-800 bg-slate-950/55 p-3">
+            <label
+              htmlFor="ai-model-select"
+              className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-200"
+            >
+              <Cpu className="h-3.5 w-3.5 text-violet-400" />
+              <span>الموديل المستخدم (AI Model)</span>
+            </label>
+            <select
+              id="ai-model-select"
+              disabled={isGenerating}
+              value={modelSelect}
+              onChange={(e) => {
+                const next = e.target.value
+                setModelSelect(next)
+                if (next !== '__custom__') {
+                  saveGeminiModel(next)
+                }
+              }}
+              className="h-10 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs font-bold text-white outline-none transition focus:border-violet-400"
+            >
+              {GEMINI_PRESET_MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+              <option value="__custom__">موديل مخصص...</option>
+            </select>
+
+            {modelSelect === '__custom__' && (
+              <input
+                type="text"
+                dir="ltr"
+                disabled={isGenerating}
+                value={customModelName}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setCustomModelName(val)
+                  if (val.trim()) {
+                    saveGeminiModel(val)
+                  }
+                }}
+                placeholder="مثال: gemini-2.5-pro-preview-03-25"
+                className="mt-2 h-10 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 font-mono text-xs text-white outline-none focus:border-violet-400"
+              />
+            )}
           </div>
 
           {/* إعداد مفتاح Gemini API */}

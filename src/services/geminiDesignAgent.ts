@@ -8,12 +8,29 @@ import {
 import { sanitizePanels } from '../utils/storage'
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'gemini_api_key'
-const GEMINI_MODEL = 'gemini-2.5-flash'
+export const GEMINI_MODEL_STORAGE_KEY = 'gemini_model'
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro'
+
+export const GEMINI_PRESET_MODELS = [
+  {
+    id: 'gemini-2.5-pro',
+    label: 'gemini-2.5-pro — (الأدق للتصاميم والصور المعقدة - مُوصى به)',
+  },
+  {
+    id: 'gemini-2.5-flash',
+    label: 'gemini-2.5-flash — (سريع للتصاميم البسيطة)',
+  },
+  {
+    id: 'gemini-2.0-flash',
+    label: 'gemini-2.0-flash — (خيار بديل سريع)',
+  },
+] as const
 
 export interface GenerateDesignFromImageInput {
   imageBase64: string
   mimeType: string
   apiKey?: string
+  model?: string
   widthCm?: number | null
   heightCm?: number | null
   depthCm?: number | null
@@ -55,6 +72,25 @@ export function saveGeminiApiKey(apiKey: string): void {
     } else {
       window.localStorage.removeItem(GEMINI_API_KEY_STORAGE_KEY)
     }
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
+
+export function getStoredGeminiModel(): string {
+  try {
+    const saved = window.localStorage.getItem(GEMINI_MODEL_STORAGE_KEY)?.trim()
+    if (saved) return saved
+  } catch {
+    // تجاهل أخطاء الوصول للتخزين المحلي
+  }
+  return DEFAULT_GEMINI_MODEL
+}
+
+export function saveGeminiModel(model: string): void {
+  const trimmed = model.trim() || DEFAULT_GEMINI_MODEL
+  try {
+    window.localStorage.setItem(GEMINI_MODEL_STORAGE_KEY, trimmed)
   } catch {
     // تجاهل أخطاء التخزين المحلي
   }
@@ -273,7 +309,8 @@ export async function generateDesignFromImage(
     promptParts.push(`ملاحظات وتعليمات إضافية من المستخدم: ${input.notes.trim()}`)
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`
+  const resolvedModel = input.model?.trim() || getStoredGeminiModel() || DEFAULT_GEMINI_MODEL
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(resolvedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`
 
   let response: Response
   try {
