@@ -255,6 +255,7 @@ interface DesignState {
   togglePanelSelection: (id: string) => void
   setMultiSelectMode: (enabled: boolean) => void
   selectAllByRole: (roles: PanelRole[]) => void
+  selectAllPanels: () => void
   clearSelection: () => void
 
   // Tape measure & Guide actions
@@ -593,6 +594,28 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
       selectedGuideId: null,
       multiSelectMode: matching.length > 1,
       propsSidebarOpen: nextPropsOpen,
+    })
+  },
+
+  selectAllPanels: () => {
+    const { panels, focusMode, partsSidebarOpen, interfacesHidden } = get()
+    const targetPanels = interfacesHidden
+      ? panels.filter((p) => !isInterfaceRole(p.role))
+      : panels
+    const allIds = targetPanels.map((p) => p.id)
+    if (allIds.length === 0) return
+
+    const nextPropsOpen = focusMode ? false : true
+    if (!focusMode) saveUiPreferences({ partsSidebarOpen, propsSidebarOpen: nextPropsOpen })
+    set({
+      selectedPanelIds: allIds,
+      selectedPanelId: allIds[allIds.length - 1] ?? null,
+      selectedGuideId: null,
+      toolMode: 'select',
+      transformMode: 'move',
+      multiSelectMode: allIds.length > 1,
+      propsSidebarOpen: nextPropsOpen,
+      statusToast: `تم تحديد جميع الألواح (${allIds.length})`,
     })
   },
 

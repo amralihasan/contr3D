@@ -5,7 +5,7 @@ import {
   type MaterialId,
   type PanelRole,
 } from '../types/furniture'
-import { sanitizePanels } from '../utils/storage'
+import { sanitizePanels as sanitizeStoragePanels } from '../utils/storage'
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'gemini_api_key'
 export const GEMINI_MODEL_STORAGE_KEY = 'gemini_model'
@@ -135,30 +135,37 @@ const SYSTEM_PROMPT = `أنت مهندس أثاث ونجارة خشب كونتر
 }
 
 القواعد الهندسية الإلزامية (جميع المقاسات والإحداثيات بالسنتيمتر cm):
-1. السُمك القياسي:
+1. السُمك القياسي والحد الأدنى للأبعاد:
    - جميع الألواح الأساسية والأرفف والقواطع والضلف والأدراج بسُمك 1.8 سم.
    - لوح الظهر (role: "back") بسُمك 0.6 سم.
-2. نظام الإحداثيات (Center Origin):
+   - ممنوع منعاً باتاً توليد أي قطعة بأي بُعد (width أو height أو depth) أقل من 0.5 سم (لا ترسم خطوطاً أو أسلاكاً أو حوافاً رفيعة جداً).
+2. منع الألواح المائلة والرجول الفردية:
+   - قيمة rotation يجب أن تكون دائماً [0, 0, 0] لجميع العناصر بلا استثناء. يُمنع تماماً تدوير أو إمالة أي لوح بزاوية.
+   - يُمنع تماماً رسم الرجول كألواح خشبية منفصلة أو أرجل فردية رفيعة/مائلة! إذا كانت القطعة في الصورة لها رجول أو قاعدة، استخدم عنصراً واحداً فقط يشمل عرض وعمق القاعدة بالكامل من نوع category: "base" و role: "tv_short_legs" (أو أحد أنواع القواعد الرسمية: "wood_legs" | "metal_legs" | "plinth_base" | "plinth_recessed" | "metal_frame" | "metal_u_legs" | "metal_x_legs" | "wood_pillars" | "wood_arch").
+3. الالتزام بالأدوار الرسمية فقط:
+   - يُسمح فقط باستخدام أحد الأدوار (role) الرسمية التالية ولا يُسمح باختراع أي role جديد أو استخدام "custom":
+     "horizontal" | "vertical" | "shelf" | "divider" | "back" | "hinged_door" | "sliding_door" | "drawer" | "tv_short_legs" | "plinth_base" | "plinth_recessed" | "wood_legs" | "metal_legs" | "metal_frame" | "metal_u_legs" | "metal_x_legs" | "wood_pillars" | "wood_arch"
+4. نظام الإحداثيات (Center Origin):
    - position = [x, y, z] هو مركز الصندوق المحيط (Center of Bounding Box) وليس الزاوية.
    - محور Y يبدأ من الأرضية Y = 0 للأعلى (+Y). أي جزء ملامس للأرض يكون y = height / 2.
    - محور X متمركز حول X = 0 (-X يسار، +X يمين).
    - الواجهة الأمامية باتجاه +Z والخلفية باتجاه -Z.
-3. محور السُمك (thicknessAxis):
+5. محور السُمك (thicknessAxis):
    - الألواح الأفقية (قرصة علوية/سفلية، رف): role = "horizontal" أو "shelf"، category = "panel"، thicknessAxis = "y"، و dimensions.height = 1.8.
    - الأجناب والقواطع الرأسية: role = "vertical" أو "divider"، category = "panel"، thicknessAxis = "x"، و dimensions.width = 1.8.
    - الظهر: role = "back"، category = "panel"، thicknessAxis = "z"، و dimensions.depth = 0.6، وموقعه عند z = -depthTotal/2 + 0.3.
    - الضلف والأدراج: role = "hinged_door" أو "sliding_door" أو "drawer"، category = "front"، thicknessAxis = "z"، و dimensions.depth = 1.8، وموقعها في الأمام عند z = depthTotal/2 - 0.9 أو أمام البدن عند z = bodyDepth/2 + 0.9.
-   - القواعد والرجول: role = "tv_short_legs" (ارتفاع 5-12 سم) أو "plinth_base" أو "wood_legs" أو "metal_legs"، و category = "base".
-4. منع التداخل وتطابق المفاصل:
+   - القواعد والرجول: عنصر واحد فقط category = "base" (مثلاً role = "tv_short_legs" بارتفاع 5-12 سم أو "wood_legs" بارتفاع 12-20 سم).
+6. منع التداخل وتطابق المفاصل:
    - لا تجعل الألواح تتقاطع أو تتداخل في نفس الحيز.
    - مثال لوحدة بعرض W=120 وعمق D=40 وارتفاع بدن H=60 على قاعدة بارتفاع B=15 (إجمالي الارتفاع 75):
-     * قاعدة/رجول: dimensions { width: 116, height: 15, depth: 36 }, position [0, 7.5, 0]
-     * قاع أفقي: dimensions { width: 120, height: 1.8, depth: 40 }, position [0, 15 + 0.9, 0]
-     * قرصة علوية: dimensions { width: 120, height: 1.8, depth: 40 }, position [0, 75 - 0.9, 0]
-     * جنب أيسر: dimensions { width: 1.8, height: 56.4, depth: 40 }, position [-59.1, 16.8 + 28.2, 0]
-     * جنب أيمن: dimensions { width: 1.8, height: 56.4, depth: 40 }, position [59.1, 16.8 + 28.2, 0]
-     * ضهر: dimensions { width: 120, height: 56.4, depth: 0.6 }, position [0, 45, -19.7]
-5. الخامات المسموحة لـ materialId فقط:
+     * قاعدة/رجول واحدة: role: "wood_legs", category: "base", dimensions { width: 116, height: 15, depth: 36 }, position [0, 7.5, 0], rotation [0, 0, 0]
+     * قاع أفقي: dimensions { width: 120, height: 1.8, depth: 40 }, position [0, 15 + 0.9, 0], rotation [0, 0, 0]
+     * قرصة علوية: dimensions { width: 120, height: 1.8, depth: 40 }, position [0, 75 - 0.9, 0], rotation [0, 0, 0]
+     * جنب أيسر: dimensions { width: 1.8, height: 56.4, depth: 40 }, position [-59.1, 16.8 + 28.2, 0], rotation [0, 0, 0]
+     * جنب أيمن: dimensions { width: 1.8, height: 56.4, depth: 40 }, position [59.1, 16.8 + 28.2, 0], rotation [0, 0, 0]
+     * ضهر: dimensions { width: 120, height: 56.4, depth: 0.6 }, position [0, 45, -19.7], rotation [0, 0, 0]
+7. الخامات المسموحة لـ materialId فقط:
    - "white" (أبيض)
    - "light_oak" (خشب فاتح / أرو)
    - "dark_walnut" (خشب غامق / جوز)
@@ -176,7 +183,7 @@ function normalizeMaterial(raw: unknown): MaterialId {
   return 'light_oak'
 }
 
-const VALID_ROLES = new Set<string>([
+const SUPPORTED_AI_ROLES = new Set<string>([
   'horizontal',
   'vertical',
   'shelf',
@@ -195,16 +202,14 @@ const VALID_ROLES = new Set<string>([
   'metal_x_legs',
   'wood_pillars',
   'wood_arch',
-  'custom',
 ])
 
-function normalizeRole(raw: unknown): PanelRole {
-  if (typeof raw !== 'string') return 'custom'
+function resolveSupportedAiRole(raw: unknown): PanelRole | null {
+  if (typeof raw !== 'string') return null
   const val = raw.trim().toLowerCase()
   if (val === 'door') return 'hinged_door'
-  if (val === 'base' || val === 'legs') return 'wood_legs'
-  if (VALID_ROLES.has(val)) return val as PanelRole
-  return 'custom'
+  if (SUPPORTED_AI_ROLES.has(val)) return val as PanelRole
+  return null
 }
 
 function stripJsonCodeFences(text: string): string {
@@ -218,22 +223,45 @@ function stripJsonCodeFences(text: string): string {
   return trimmed
 }
 
-function normalizeGeneratedProject(raw: unknown): GeneratedContr3dProject {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error('استجابة الذكاء الاصطناعي لم تحتوِ على كائن JSON صالح.')
-  }
-
-  const obj = raw as Record<string, unknown>
-  const rawPanels = Array.isArray(obj.panels) ? obj.panels : []
-  if (rawPanels.length === 0) {
-    throw new Error('لم يتمكن الذكاء الاصطناعي من استخراج ألواح من هذه الصورة، جرّب صورة أوضح.')
-  }
-
+/**
+ * تنظيف وتصفية مخرجات الوكيل الذكي لمنع أي أبعاد أقل من 0.5 سم أو أدوار غير مدعومة أو ألواح مائلة
+ */
+export function sanitizePanels(rawPanels: unknown[]): FurniturePanel[] {
   const seenIds = new Set<string>()
-  const preNormalized = rawPanels.map((item, idx) => {
-    if (!item || typeof item !== 'object') return item
+  const filtered: Record<string, unknown>[] = []
+
+  for (let idx = 0; idx < rawPanels.length; idx += 1) {
+    const item = rawPanels[idx]
+    if (!item || typeof item !== 'object') continue
     const p = item as Record<string, unknown>
-    const role = normalizeRole(p.role)
+
+    // 1. التحقق من وجود دور رسمي مدعوم فقط (رفض العناصر الغريبة أو غير المدعومة)
+    const role = resolveSupportedAiRole(p.role)
+    if (!role) continue
+
+    // 2. التحقق من صلاحية الأبعاد وتصفية أي بُعد أصغر من 0.5 سم
+    const dims =
+      p.dimensions && typeof p.dimensions === 'object'
+        ? (p.dimensions as Record<string, unknown>)
+        : null
+    if (!dims) continue
+    const w = dims.width
+    const h = dims.height
+    const d = dims.depth
+    if (
+      typeof w !== 'number' ||
+      !Number.isFinite(w) ||
+      w < 0.5 ||
+      typeof h !== 'number' ||
+      !Number.isFinite(h) ||
+      h < 0.5 ||
+      typeof d !== 'number' ||
+      !Number.isFinite(d) ||
+      d < 0.5
+    ) {
+      continue
+    }
+
     const derivedCat = getPanelCategory({
       role,
       category:
@@ -242,18 +270,13 @@ function normalizeGeneratedProject(raw: unknown): GeneratedContr3dProject {
           : undefined,
     })
 
+    // 3. ضمان معرف فريد وصالح لكل لوح ليقبل التحديد والحذف
     let id =
       typeof p.id === 'string' && p.id.trim() ? p.id.trim() : `ai_panel_${idx + 1}`
     while (seenIds.has(id)) {
       id = `${id}_${idx + 1}`
     }
     seenIds.add(id)
-
-    const dims =
-      p.dimensions && typeof p.dimensions === 'object'
-        ? (p.dimensions as Record<string, unknown>)
-        : {}
-    const h = typeof dims.height === 'number' && Number.isFinite(dims.height) ? dims.height : 1.8
 
     let pos: [number, number, number] = [0, h / 2, 0]
     if (
@@ -268,20 +291,36 @@ function normalizeGeneratedProject(raw: unknown): GeneratedContr3dProject {
       ]
     }
 
-    return {
+    filtered.push({
       ...p,
       id,
       role,
       category: derivedCat,
+      dimensions: { width: w, height: h, depth: d },
       materialId: normalizeMaterial(p.materialId),
       position: pos,
+      // تصفير الدوران دائماً لمنع أي ألواح مائلة
       rotation: [0, 0, 0],
-    }
-  })
+    })
+  }
 
-  const cleanPanels = sanitizePanels(preNormalized)
+  return sanitizeStoragePanels(filtered)
+}
+
+function normalizeGeneratedProject(raw: unknown): GeneratedContr3dProject {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('استجابة الذكاء الاصطناعي لم تحتوِ على كائن JSON صالح.')
+  }
+
+  const obj = raw as Record<string, unknown>
+  const rawPanels = Array.isArray(obj.panels) ? obj.panels : []
+  if (rawPanels.length === 0) {
+    throw new Error('لم يتمكن الذكاء الاصطناعي من استخراج ألواح من هذه الصورة، جرّب صورة أوضح.')
+  }
+
+  const cleanPanels = sanitizePanels(rawPanels)
   if (cleanPanels.length === 0) {
-    throw new Error('بيانات الألواح الناتجة غير مكتملة، يرجى المحاولة مرة أخرى.')
+    throw new Error('لم تحتوي الاستجابة على ألواح صالحة بمقاسات وأدوار مدعومة، يرجى المحاولة مرة أخرى.')
   }
 
   const name =

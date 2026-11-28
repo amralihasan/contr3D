@@ -189,7 +189,7 @@ export function TopToolbar({
   }
 
   return (
-    <header className="z-30 flex h-[52px] min-h-[52px] items-center justify-between gap-2 border-b border-slate-800/90 bg-slate-900/95 px-2.5 backdrop-blur-md">
+    <header className="z-30 flex h-[52px] min-h-[52px] select-none items-center justify-between gap-2 border-b border-slate-800/90 bg-slate-900/95 px-2.5 backdrop-blur-md">
       {/* اليمين: قائمة الأجزاء (للموبايل) + اسم المشروع + التراجع والإعادة */}
       <div className="flex min-w-0 items-center gap-1.5">
         <button

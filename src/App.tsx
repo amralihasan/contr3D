@@ -70,6 +70,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
   const deleteGuide = useDesignStore((s) => s.deleteGuide)
   const selectGuide = useDesignStore((s) => s.selectGuide)
   const selectPanel = useDesignStore((s) => s.selectPanel)
+  const selectAllPanels = useDesignStore((s) => s.selectAllPanels)
   const setToolMode = useDesignStore((s) => s.setToolMode)
   const setTransformMode = useDesignStore((s) => s.setTransformMode)
   const setActiveReferenceEdge = useDesignStore((s) => s.setActiveReferenceEdge)
@@ -138,6 +139,26 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
           target.isContentEditable)
 
       if (isInput) return
+
+      const hasOpenModal =
+        designsModalOpen ||
+        workshopReportOpen ||
+        ecommerceExportOpen ||
+        pricingSettingsOpen ||
+        aiDesignOpen
+
+      // تحديد جميع الألواح في المشهد عبر Shift+A أو Ctrl/Cmd+A بدون تظليل نصوص الصفحة
+      const isSelectAllCombo =
+        (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (code === 'KeyA' || key === 'a')) ||
+        (mod && !e.altKey && (code === 'KeyA' || key === 'a'))
+
+      if (isSelectAllCombo && !hasOpenModal) {
+        e.preventDefault()
+        e.stopPropagation()
+        window.getSelection()?.removeAllRanges()
+        selectAllPanels()
+        return
+      }
 
       if (e.key === 'Tab' && !designsModalOpen && !workshopReportOpen && !ecommerceExportOpen) {
         e.preventDefault()
@@ -300,6 +321,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
     deleteGuide,
     selectGuide,
     selectPanel,
+    selectAllPanels,
     setToolMode,
     setTransformMode,
     setActiveReferenceEdge,
@@ -365,7 +387,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
 
         {/* مساحة العمل 3D */}
         <main
-          className="relative h-full min-w-0 flex-1"
+          className="relative h-full min-w-0 flex-1 select-none"
           onContextMenu={(e) => {
             if (toolMode !== 'select') return
             const state = useDesignStore.getState()

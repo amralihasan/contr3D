@@ -30,7 +30,7 @@ import {
 } from '../../constants/presets'
 import { FURNITURE_TEMPLATES } from '../../constants/templates'
 import { useDesignStore } from '../../store/useDesignStore'
-import type { PanelDimensions } from '../../types/furniture'
+import { getPanelCategory, type PanelDimensions } from '../../types/furniture'
 import { AddPartModal } from './AddPartModal'
 
 interface PartsSidebarProps {
@@ -550,6 +550,7 @@ export function PartsSidebar({ onCloseMobile }: PartsSidebarProps) {
             panels.map((panel) => {
               const selected = selectedPanelIds.includes(panel.id)
               const mat = MATERIALS[panel.materialId]
+              const isBaseItem = getPanelCategory(panel) === 'base'
               return (
                 <div
                   key={panel.id}
@@ -584,11 +585,18 @@ export function PartsSidebar({ onCloseMobile }: PartsSidebarProps) {
                     ) : (
                       <span
                         className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-white/20"
-                        style={{ backgroundColor: mat.swatch }}
+                        style={{ backgroundColor: mat?.swatch ?? '#94a3b8' }}
                       />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold">{panel.name}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-bold">{panel.name}</span>
+                        {isBaseItem && (
+                          <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
+                            قاعدة/رجول
+                          </span>
+                        )}
+                      </div>
                       <div className="tabular-nums truncate text-[11px] text-slate-400">
                         {panel.dimensions.width} × {panel.dimensions.height} × {panel.dimensions.depth} سم
                       </div>
@@ -596,9 +604,12 @@ export function PartsSidebar({ onCloseMobile }: PartsSidebarProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => deletePanel(panel.id)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"
-                    title="حذف"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      deletePanel(panel.id)
+                    }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-400"
+                    title="حذف العنصر"
                     aria-label={`حذف ${panel.name}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
