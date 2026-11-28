@@ -207,6 +207,48 @@ export function TopToolbar({
         </button>
 
         <button
+          ref={mainMenuBtnRef}
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (mainMenuOpen) {
+              closeMainMenu()
+              return
+            }
+            setDimsMenuOpen(false)
+            const rect = (mainMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
+            const menuWidth = 288
+            const left = Math.max(
+              8,
+              Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth)
+            )
+            const top = rect.bottom + 8
+            setMainMenuPos({ top, left })
+            setMainMenuOpen(true)
+          }}
+          aria-expanded={mainMenuOpen}
+          className={`relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition active:scale-[0.98] ${
+            mainMenuOpen
+              ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md'
+              : 'border-slate-700/90 bg-slate-800/90 text-slate-100 hover:bg-slate-800'
+          }`}
+          title="القائمة الرئيسية (الحفظ، المشاريع، التقرير، التسعير، التصدير)"
+        >
+          <Menu className="h-4 w-4" />
+          <span>القائمة</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${mainMenuOpen ? 'rotate-180' : ''}`}
+          />
+          {hasUnsavedChanges && !mainMenuOpen && (
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-amber-400 ring-2 ring-slate-900"
+              title="توجد تعديلات غير محفوظة"
+            />
+          )}
+        </button>
+
+        <button
           type="button"
           onClick={onOpenDesignsModal}
           className="flex min-w-0 items-center gap-2 rounded-xl px-1.5 py-1 text-right transition hover:bg-slate-800/70"
@@ -552,45 +594,6 @@ export function TopToolbar({
         >
           <Sparkles className="h-4 w-4 text-amber-300" />
           <span className="hidden sm:inline">تصميم بالذكاء الاصطناعي</span>
-        </button>
-
-        <button
-          ref={mainMenuBtnRef}
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (mainMenuOpen) {
-              closeMainMenu()
-              return
-            }
-            setDimsMenuOpen(false)
-            const rect = (mainMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
-            const menuWidth = 288
-            const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left))
-            const top = rect.bottom + 8
-            setMainMenuPos({ top, left })
-            setMainMenuOpen(true)
-          }}
-          aria-expanded={mainMenuOpen}
-          className={`relative flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition active:scale-[0.98] ${
-            mainMenuOpen
-              ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md'
-              : 'border-slate-700/90 bg-slate-800/90 text-slate-100 hover:bg-slate-800'
-          }`}
-          title="القائمة الرئيسية (الحفظ، المشاريع، التقرير، التسعير، التصدير)"
-        >
-          <Menu className="h-4 w-4" />
-          <span>القائمة</span>
-          <ChevronDown
-            className={`h-3.5 w-3.5 transition-transform ${mainMenuOpen ? 'rotate-180' : ''}`}
-          />
-          {hasUnsavedChanges && !mainMenuOpen && (
-            <span
-              className="h-2 w-2 shrink-0 rounded-full bg-amber-400 ring-2 ring-slate-900"
-              title="توجد تعديلات غير محفوظة"
-            />
-          )}
         </button>
 
         {mainMenuOpen &&
