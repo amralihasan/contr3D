@@ -473,7 +473,7 @@ export function PropertiesPanel({ onCloseMobile }: PropertiesPanelProps) {
                           : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-800'
                       }`}
                     >
-                      {opt.label} ({opt.cm} سم)
+                      {opt.cm} سم ({opt.label})
                     </button>
                   )
                 })}

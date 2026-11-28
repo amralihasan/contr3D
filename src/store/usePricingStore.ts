@@ -6,8 +6,10 @@ export interface PricingSettings {
   sheetWidth: number
   sheetHeight: number
   wastePercent: number
-  sheetPrice18mm: number
   backSheetPrice6mm: number
+  sheetPrice8mm: number
+  sheetPrice18mm: number
+  sheetPrice22mm: number
   cuttingPricePerSheet: number
   edgeBandingPricePerMeter: number
   hingePrice: number
@@ -26,8 +28,10 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
   sheetWidth: 122,
   sheetHeight: 244,
   wastePercent: 15,
-  sheetPrice18mm: 1800,
   backSheetPrice6mm: 600,
+  sheetPrice8mm: 750,
+  sheetPrice18mm: 1800,
+  sheetPrice22mm: 2200,
   cuttingPricePerSheet: 150,
   edgeBandingPricePerMeter: 15,
   hingePrice: 45,
@@ -56,8 +60,10 @@ function sanitizePricingSettings(raw: unknown): PricingSettings {
     sheetWidth: readNum(obj.sheetWidth, DEFAULT_PRICING_SETTINGS.sheetWidth, 10),
     sheetHeight: readNum(obj.sheetHeight, DEFAULT_PRICING_SETTINGS.sheetHeight, 10),
     wastePercent: readNum(obj.wastePercent, DEFAULT_PRICING_SETTINGS.wastePercent, 0),
-    sheetPrice18mm: readNum(obj.sheetPrice18mm, DEFAULT_PRICING_SETTINGS.sheetPrice18mm, 0),
     backSheetPrice6mm: readNum(obj.backSheetPrice6mm, DEFAULT_PRICING_SETTINGS.backSheetPrice6mm, 0),
+    sheetPrice8mm: readNum(obj.sheetPrice8mm, DEFAULT_PRICING_SETTINGS.sheetPrice8mm, 0),
+    sheetPrice18mm: readNum(obj.sheetPrice18mm, DEFAULT_PRICING_SETTINGS.sheetPrice18mm, 0),
+    sheetPrice22mm: readNum(obj.sheetPrice22mm, DEFAULT_PRICING_SETTINGS.sheetPrice22mm, 0),
     cuttingPricePerSheet: readNum(
       obj.cuttingPricePerSheet,
       DEFAULT_PRICING_SETTINGS.cuttingPricePerSheet,

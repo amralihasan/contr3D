@@ -202,9 +202,9 @@ function AddPartModalForm({
 
       {/* أزرار السُمك القياسي للألواح */}
       {showThicknessQuickButtons && (
-        <div className="mt-3.5 flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-950/60 px-3 py-2">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
           <span className="text-xs font-bold text-slate-300">السُمك القياسي للوح:</span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {THICKNESS_PRESETS.map((tp) => {
               const active = Math.abs(activeThicknessValue - tp.cm) < 0.05
               return (
@@ -212,7 +212,7 @@ function AddPartModalForm({
                   key={tp.cm}
                   type="button"
                   onClick={() => applyQuickThickness(tp.cm)}
-                  className={`h-9 rounded-xl border px-3 text-xs font-bold transition ${
+                  className={`h-9 rounded-xl border px-2.5 text-xs font-bold transition ${
                     active
                       ? 'border-amber-500 bg-amber-500/20 text-amber-200'
                       : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'

@@ -275,8 +275,10 @@ export const ALL_PRESETS: PanelPreset[] = [
 ]
 
 export const THICKNESS_PRESETS = [
-  { label: '18 مم', cm: 1.8 },
   { label: '6 مم', cm: 0.6 },
+  { label: '8 مم', cm: 0.8 },
+  { label: '18 مم', cm: 1.8 },
+  { label: '22 مم', cm: 2.2 },
 ] as const
 
 export const CLEARANCE_PRESETS = [

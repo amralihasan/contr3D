@@ -208,20 +208,36 @@ export function PricingSettingsPage({ open, onClose }: PricingSettingsPageProps)
                   onChange={(v) => setNumField('wastePercent', v)}
                 />
                 <NumberInputField
+                  id="pricing-sheet-6"
+                  label="سعر لوح 6 مم (0.6 سم)"
+                  unit="ج.م"
+                  value={settings.backSheetPrice6mm}
+                  step={25}
+                  onChange={(v) => setNumField('backSheetPrice6mm', v)}
+                />
+                <NumberInputField
+                  id="pricing-sheet-8"
+                  label="سعر لوح 8 مم (0.8 سم)"
+                  unit="ج.م"
+                  value={settings.sheetPrice8mm}
+                  step={25}
+                  onChange={(v) => setNumField('sheetPrice8mm', v)}
+                />
+                <NumberInputField
                   id="pricing-sheet-18"
-                  label="سعر لوح الكونتر 18 مم"
+                  label="سعر لوح 18 مم (1.8 سم)"
                   unit="ج.م"
                   value={settings.sheetPrice18mm}
                   step={50}
                   onChange={(v) => setNumField('sheetPrice18mm', v)}
                 />
                 <NumberInputField
-                  id="pricing-sheet-6"
-                  label="سعر لوح الظهر 6 مم"
+                  id="pricing-sheet-22"
+                  label="سعر لوح 22 مم (2.2 سم)"
                   unit="ج.م"
-                  value={settings.backSheetPrice6mm}
-                  step={25}
-                  onChange={(v) => setNumField('backSheetPrice6mm', v)}
+                  value={settings.sheetPrice22mm}
+                  step={50}
+                  onChange={(v) => setNumField('sheetPrice22mm', v)}
                 />
               </div>
             </section>

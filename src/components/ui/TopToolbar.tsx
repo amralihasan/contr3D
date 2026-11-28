@@ -20,6 +20,7 @@ import {
   Lock,
   Magnet,
   Maximize2,
+  Menu,
   Minimize2,
   PictureInPicture2,
   Redo2,
@@ -123,8 +124,12 @@ export function TopToolbar({
     }
   }
 
-  const [exportMenuOpen, setExportMenuOpen] = useState(false)
-  const exportMenuRef = useRef<HTMLDivElement | null>(null)
+  const [mainMenuOpen, setMainMenuOpen] = useState(false)
+  const [mainMenuPos, setMainMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const [exportSubOpen, setExportSubOpen] = useState(false)
+  const mainMenuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const mainMenuPopoverRef = useRef<HTMLDivElement | null>(null)
+
   const [dimsMenuOpen, setDimsMenuOpen] = useState(false)
   const [dimsMenuPos, setDimsMenuPos] = useState<{ top: number; left: number } | null>(null)
   const dimsMenuRef = useRef<HTMLDivElement | null>(null)
@@ -132,11 +137,16 @@ export function TopToolbar({
   const dimsPopoverRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!exportMenuOpen && !dimsMenuOpen) return
+    if (!mainMenuOpen && !dimsMenuOpen) return
     const onOutside = (e: PointerEvent) => {
       const target = e.target as Node
-      if (exportMenuOpen && exportMenuRef.current && !exportMenuRef.current.contains(target)) {
-        setExportMenuOpen(false)
+      if (
+        mainMenuOpen &&
+        (!mainMenuBtnRef.current || !mainMenuBtnRef.current.contains(target)) &&
+        (!mainMenuPopoverRef.current || !mainMenuPopoverRef.current.contains(target))
+      ) {
+        setMainMenuOpen(false)
+        setExportSubOpen(false)
       }
       if (
         dimsMenuOpen &&
@@ -148,9 +158,16 @@ export function TopToolbar({
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (dimsMenuOpen && e.key === 'Escape') {
-        e.stopPropagation()
-        setDimsMenuOpen(false)
+      if (e.key === 'Escape') {
+        if (mainMenuOpen) {
+          e.stopPropagation()
+          setMainMenuOpen(false)
+          setExportSubOpen(false)
+        }
+        if (dimsMenuOpen) {
+          e.stopPropagation()
+          setDimsMenuOpen(false)
+        }
       }
     }
     window.addEventListener('pointerdown', onOutside)
@@ -159,7 +176,12 @@ export function TopToolbar({
       window.removeEventListener('pointerdown', onOutside)
       window.removeEventListener('keydown', onKeyDown, { capture: true })
     }
-  }, [exportMenuOpen, dimsMenuOpen])
+  }, [mainMenuOpen, dimsMenuOpen])
+
+  const closeMainMenu = () => {
+    setMainMenuOpen(false)
+    setExportSubOpen(false)
+  }
 
   return (
     <header className="z-30 flex h-[52px] min-h-[52px] items-center justify-between gap-2 border-b border-slate-800/90 bg-slate-900/95 px-2.5 backdrop-blur-md">
@@ -437,24 +459,9 @@ export function TopToolbar({
         >
           {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </button>
-
-        <button
-          type="button"
-          onClick={onToggleRefImage}
-          aria-pressed={refImageOpen}
-          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
-            refImageOpen
-              ? 'border-cyan-400/65 bg-cyan-500/20 text-cyan-200'
-              : 'border-slate-700/80 bg-slate-800/70 text-slate-300 hover:bg-slate-800'
-          }`}
-          title="إظهار / إخفاء نافذة الصورة المرجعية العائمة"
-        >
-          <PictureInPicture2 className="h-4 w-4 text-cyan-300" />
-          <span className="hidden lg:inline">صورة مرجعية</span>
-        </button>
       </div>
 
-      {/* اليسار: حالة الحفظ + حفظ + حفظ تلقائي + تقرير الورشة + تصدير */}
+      {/* اليسار: مؤشر حالة الحفظ + القائمة المنسدلة المجمعة + قفل التطبيق */}
       <div className="flex shrink-0 items-center gap-1.5">
         {hasUnsavedChanges ? (
           <div
@@ -480,190 +487,296 @@ export function TopToolbar({
         )}
 
         <button
+          ref={mainMenuBtnRef}
           type="button"
-          onClick={toggleAutoSave}
-          className={`hidden h-9 items-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition sm:flex ${
-            autoSaveEnabled
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-              : 'border-slate-700/80 bg-slate-800/70 text-slate-400 hover:text-slate-200'
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (mainMenuOpen) {
+              closeMainMenu()
+              return
+            }
+            setDimsMenuOpen(false)
+            const rect = (mainMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
+            const menuWidth = 288
+            const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left))
+            const top = rect.bottom + 8
+            setMainMenuPos({ top, left })
+            setMainMenuOpen(true)
+          }}
+          aria-expanded={mainMenuOpen}
+          className={`relative flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition active:scale-[0.98] ${
+            mainMenuOpen
+              ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md'
+              : 'border-slate-700/90 bg-slate-800/90 text-slate-100 hover:bg-slate-800'
           }`}
-          title={
-            autoSaveEnabled
-              ? 'الحفظ التلقائي كل 5 دقائق: مفعّل (اضغط للإيقاف)'
-              : 'الحفظ التلقائي: متوقف (اضغط للتفعيل كل 5 دقائق)'
-          }
-          aria-pressed={autoSaveEnabled}
+          title="القائمة الرئيسية (الحفظ، المشاريع، التقرير، التسعير، التصدير)"
         >
-          <Clock className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">{autoSaveEnabled ? 'تلقائي' : 'يدوي'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onQuickSave}
-          disabled={quickSaveStatus === 'saving'}
-          className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-70 ${
-            quickSaveStatus === 'saved'
-              ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-              : hasUnsavedChanges
-                ? 'border-emerald-500/55 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                : 'border-slate-700/80 bg-slate-800/80 text-slate-200 hover:bg-slate-800'
-          }`}
-          title="حفظ سريع للتعديلات (Ctrl+S / Cmd+S)"
-        >
-          {quickSaveStatus === 'saving' ? (
-            <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
-          ) : quickSaveStatus === 'saved' ? (
-            <Check className="h-4 w-4 text-emerald-300" />
-          ) : (
-            <Save className="h-4 w-4 text-emerald-300" />
-          )}
-          <span className="hidden sm:inline">
-            {quickSaveStatus === 'saving'
-              ? 'جاري الحفظ...'
-              : quickSaveStatus === 'saved'
-                ? 'تم الحفظ'
-                : 'حفظ'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenDesignsModal}
-          className="relative flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-2.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.98]"
-          title={
-            hasUnsavedChanges
-              ? 'مشاريعي / حفظ التعديلات غير المحفوظة'
-              : 'مشاريعي وحفظ التصاميم'
-          }
-        >
-          <FolderOpen className="h-4 w-4" />
-          <span className="hidden sm:inline">مشاريعي / حفظ</span>
-          {hasUnsavedChanges && (
+          <Menu className="h-4 w-4" />
+          <span>القائمة</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${mainMenuOpen ? 'rotate-180' : ''}`}
+          />
+          {hasUnsavedChanges && !mainMenuOpen && (
             <span
-              className="h-2 w-2 shrink-0 rounded-full bg-rose-600 ring-2 ring-amber-200"
-              title="تعديلات غير محفوظة"
+              className="h-2 w-2 shrink-0 rounded-full bg-amber-400 ring-2 ring-slate-900"
+              title="توجد تعديلات غير محفوظة"
             />
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenWorkshopReport}
-          className="flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-[0.98]"
-          title="تقرير الورشة وكشف التقطيع ورص الألواح"
-        >
-          <ClipboardList className="h-4 w-4 text-emerald-300" />
-          <span className="hidden xl:inline">تقرير الورشة</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenPricingSettings}
-          className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25 active:scale-[0.98]"
-          title="إعدادات التسعير وحساب التكلفة وسعر البيع"
-        >
-          <Calculator className="h-4 w-4 text-amber-300" />
-          <span className="hidden sm:inline">التسعير</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={isExporting}
-          onClick={onOpenEcommerceExport}
-          className="flex h-9 items-center gap-1.5 rounded-xl border border-indigo-400/45 bg-indigo-500/15 px-2.5 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25 active:scale-[0.98] disabled:opacity-50"
-          title="تصدير صورة مقاسات للمتجر بخلفية بيضاء"
-        >
-          <Camera className="h-4 w-4 text-indigo-300" />
-          <span className="hidden lg:inline">صورة للمتجر</span>
-        </button>
-
-        {/* تصدير صورة (4 خيارات) */}
-        <div className="relative" ref={exportMenuRef}>
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => setExportMenuOpen((v) => !v)}
-            className="flex h-9 items-center gap-1 rounded-xl border border-sky-500/45 bg-sky-500/15 px-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25 active:scale-[0.98] disabled:opacity-50"
-            title="تصدير صورة PNG عالية الجودة"
-          >
-            <ImageDown className="h-4 w-4 text-sky-300" />
-            <span className="hidden lg:inline">تصدير</span>
-            <ChevronDown className="h-3 w-3 text-sky-300/80" />
-          </button>
-
-          {exportMenuOpen && (
-            <div className="absolute left-0 top-11 z-50 w-64 rounded-2xl border border-slate-700 bg-slate-900/95 p-1.5 shadow-2xl backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => {
-                  setExportMenuOpen(false)
-                  triggerExportImage('clean')
-                }}
-                className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
-              >
-                <Camera className="h-4 w-4 shrink-0 text-sky-400" />
-                <div>
-                  <div>صورة بالزاوية الحالية</div>
-                  <div className="text-[10px] font-normal text-slate-400">
-                    خلفية استوديو نظيفة بدون شبكة
-                  </div>
+        {mainMenuOpen &&
+          mainMenuPos &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              ref={mainMenuPopoverRef}
+              dir="rtl"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{ top: mainMenuPos.top, left: mainMenuPos.left }}
+              className="custom-scrollbar fixed z-[9999] max-h-[calc(100dvh-72px)] w-[288px] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md"
+            >
+              {/* القسم 1: المشروع والحفظ */}
+              <div className="space-y-1 border-b border-slate-800 pb-2">
+                <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                  المشروع والحفظ
                 </div>
-              </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setExportMenuOpen(false)
-                  triggerExportImage('transparent')
-                }}
-                className="mt-1 flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
-              >
-                <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
-                <div>
-                  <div>صورة بخلفية شفافة (PNG)</div>
-                  <div className="text-[10px] font-normal text-slate-400">
-                    شفافة تماماً للتركيب والتصميم
-                  </div>
-                </div>
-              </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={quickSaveStatus === 'saving'}
+                    onClick={() => {
+                      onQuickSave()
+                      closeMainMenu()
+                    }}
+                    className={`flex h-10 flex-1 items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold transition disabled:opacity-70 ${
+                      quickSaveStatus === 'saved'
+                        ? 'bg-emerald-500/20 text-emerald-200'
+                        : 'text-slate-100 hover:bg-slate-800'
+                    }`}
+                    title="حفظ سريع للتعديلات (Ctrl+S / Cmd+S)"
+                  >
+                    {quickSaveStatus === 'saving' ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-300" />
+                    ) : quickSaveStatus === 'saved' ? (
+                      <Check className="h-4 w-4 shrink-0 text-emerald-300" />
+                    ) : (
+                      <Save className="h-4 w-4 shrink-0 text-emerald-400" />
+                    )}
+                    <span className="flex-1">
+                      {quickSaveStatus === 'saving'
+                        ? 'جاري الحفظ...'
+                        : quickSaveStatus === 'saved'
+                          ? 'تم الحفظ'
+                          : 'حفظ'}
+                    </span>
+                    <span className="text-[10px] text-slate-500">Ctrl+S</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setExportMenuOpen(false)
-                  triggerExportImage('three_angles')
-                }}
-                className="mt-1 flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
-              >
-                <Images className="h-4 w-4 shrink-0 text-emerald-400" />
-                <div>
-                  <div>تصدير 3 زوايا تلقائياً</div>
-                  <div className="text-[10px] font-normal text-slate-400">
-                    أمامي + جانبي + 3D دفعة واحدة
-                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleAutoSave}
+                    aria-pressed={autoSaveEnabled}
+                    className={`flex h-10 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold transition ${
+                      autoSaveEnabled
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        : 'border-slate-700 bg-slate-800/80 text-slate-400 hover:text-slate-200'
+                    }`}
+                    title={
+                      autoSaveEnabled
+                        ? 'الحفظ التلقائي كل 5 دقائق: مفعّل (اضغط للإيقاف)'
+                        : 'الحفظ التلقائي: متوقف (اضغط للتفعيل كل 5 دقائق)'
+                    }
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>{autoSaveEnabled ? 'تلقائي' : 'يدوي'}</span>
+                  </button>
                 </div>
-              </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setExportMenuOpen(false)
-                  triggerExportImage('sketch')
-                }}
-                className="mt-1 flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
-              >
-                <FileSpreadsheet className="h-4 w-4 shrink-0 text-slate-200" />
-                <div>
-                  <div>رسم هندسي بالمقاسات (أبيض وأسود)</div>
-                  <div className="text-[10px] font-normal text-slate-400">
-                    اسكتش تنفيذي بخطوط وأسهم الأبعاد
-                  </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenDesignsModal()
+                    closeMainMenu()
+                  }}
+                  className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-amber-200 transition hover:bg-amber-500/15"
+                >
+                  <FolderOpen className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span className="flex-1">مشاريعي / حفظ</span>
+                  {hasUnsavedChanges && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                  )}
+                </button>
+              </div>
+
+              {/* القسم 2: الورشة والتسعير */}
+              <div className="mt-2 space-y-1 border-b border-slate-800 pb-2">
+                <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                  الورشة والتسعير
                 </div>
-              </button>
-            </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenWorkshopReport()
+                    closeMainMenu()
+                  }}
+                  className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/15"
+                >
+                  <ClipboardList className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span>تقرير الورشة وكشف التقطيع</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenPricingSettings()
+                    closeMainMenu()
+                  }}
+                  className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-amber-200 transition hover:bg-amber-500/15"
+                >
+                  <Calculator className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span>التسعير وإعدادات التكلفة</span>
+                </button>
+              </div>
+
+              {/* القسم 3: التصدير والأدوات */}
+              <div className="mt-2 space-y-1">
+                <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                  التصدير والأدوات
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => {
+                    onOpenEcommerceExport()
+                    closeMainMenu()
+                  }}
+                  className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/15 disabled:opacity-50"
+                >
+                  <Camera className="h-4 w-4 shrink-0 text-indigo-400" />
+                  <span>صورة للمتجر</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => setExportSubOpen((v) => !v)}
+                  className="flex h-10 w-full items-center justify-between gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-sky-200 transition hover:bg-sky-500/15 disabled:opacity-50"
+                >
+                  <span className="flex items-center gap-2">
+                    <ImageDown className="h-4 w-4 shrink-0 text-sky-400" />
+                    <span>تصدير صورة (PNG)</span>
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-sky-300 transition-transform ${
+                      exportSubOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {exportSubOpen && (
+                  <div className="mr-3 space-y-1 border-r border-slate-800 pr-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerExportImage('clean')
+                        closeMainMenu()
+                      }}
+                      className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                    >
+                      <Camera className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                      <div>
+                        <div>صورة بالزاوية الحالية</div>
+                        <div className="text-[10px] font-normal text-slate-400">
+                          خلفية استوديو نظيفة بدون شبكة
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerExportImage('transparent')
+                        closeMainMenu()
+                      }}
+                      className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <div>
+                        <div>صورة بخلفية شفافة (PNG)</div>
+                        <div className="text-[10px] font-normal text-slate-400">
+                          شفافة تماماً للتركيب والتصميم
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerExportImage('three_angles')
+                        closeMainMenu()
+                      }}
+                      className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                    >
+                      <Images className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <div>
+                        <div>تصدير 3 زوايا تلقائياً</div>
+                        <div className="text-[10px] font-normal text-slate-400">
+                          أمامي + جانبي + 3D دفعة واحدة
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerExportImage('sketch')
+                        closeMainMenu()
+                      }}
+                      className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-slate-200" />
+                      <div>
+                        <div>رسم هندسي بالمقاسات (أبيض وأسود)</div>
+                        <div className="text-[10px] font-normal text-slate-400">
+                          اسكتش تنفيذي بخطوط وأسهم الأبعاد
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleRefImage()
+                    closeMainMenu()
+                  }}
+                  aria-pressed={refImageOpen}
+                  className={`flex h-10 w-full items-center justify-between gap-2 rounded-xl px-2.5 text-right text-xs font-bold transition ${
+                    refImageOpen
+                      ? 'bg-cyan-500/20 text-cyan-200'
+                      : 'text-cyan-200 hover:bg-cyan-500/15'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <PictureInPicture2 className="h-4 w-4 shrink-0 text-cyan-400" />
+                    <span>صورة مرجعية</span>
+                  </span>
+                  {refImageOpen && (
+                    <span className="rounded-md bg-cyan-400/20 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                      مفعّل
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>,
+            document.body
           )}
-        </div>
 
         <button
           type="button"

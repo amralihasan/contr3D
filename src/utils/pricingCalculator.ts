@@ -10,6 +10,18 @@ import {
 import { getPanelFaceSize } from './panelGeometry'
 import { roundTo } from './snapping'
 
+export type SheetThicknessKey = '6mm' | '8mm' | '18mm' | '22mm'
+
+export interface SheetThicknessSummary {
+  key: SheetThicknessKey
+  label: string
+  areaSqm: number
+  areaWithWasteSqm: number
+  sheetsApprox: number
+  unitPrice: number
+  cost: number
+}
+
 export interface PricingLineRow {
   key: string
   label: string
@@ -19,14 +31,8 @@ export interface PricingLineRow {
 
 export interface DesignPricingBreakdown {
   panelCount: number
-  wood18AreaSqm: number
-  wood18AreaWithWasteSqm: number
-  wood18SheetsApprox: number
-  wood18Cost: number
-  back6AreaSqm: number
-  back6AreaWithWasteSqm: number
-  back6SheetsApprox: number
-  back6Cost: number
+  sheetGroups: SheetThicknessSummary[]
+  totalWoodCost: number
   totalSheetsApprox: number
   cuttingCost: number
   edgeBandingMeters: number
@@ -58,6 +64,39 @@ export function formatCurrencyEgp(amount: number): string {
   }).format(safe)} ج.م`
 }
 
+function getEffectivePanelThicknessCm(panel: FurniturePanel): number {
+  const { thickness } = getPanelFaceSize(panel.dimensions, panel.thicknessAxis)
+  if (Number.isFinite(thickness) && thickness > 0) {
+    return thickness
+  }
+  return Math.min(
+    panel.dimensions.width,
+    panel.dimensions.height,
+    panel.dimensions.depth
+  )
+}
+
+function classifyThicknessBucket(thicknessCm: number): SheetThicknessKey {
+  if (thicknessCm <= 0.7) return '6mm'
+  if (thicknessCm <= 1.2) return '8mm'
+  if (thicknessCm <= 2.0) return '18mm'
+  return '22mm'
+}
+
+const SHEET_BUCKET_META: {
+  key: SheetThicknessKey
+  label: string
+  priceKey: keyof Pick<
+    PricingSettings,
+    'backSheetPrice6mm' | 'sheetPrice8mm' | 'sheetPrice18mm' | 'sheetPrice22mm'
+  >
+}[] = [
+  { key: '6mm', label: 'ألواح 6 مم (0.6 سم)', priceKey: 'backSheetPrice6mm' },
+  { key: '8mm', label: 'ألواح 8 مم (0.8 سم)', priceKey: 'sheetPrice8mm' },
+  { key: '18mm', label: 'ألواح 18 مم (1.8 سم)', priceKey: 'sheetPrice18mm' },
+  { key: '22mm', label: 'ألواح 22 مم (2.2 سم)', priceKey: 'sheetPrice22mm' },
+]
+
 function getEdgeMetersForPanel(panel: FurniturePanel): number {
   const eb = getEffectiveEdgeBanding(panel)
   const { width, height, depth } = panel.dimensions
@@ -85,10 +124,14 @@ export function calculateDesignPricing(
   const sheetAreaCm2 = Math.max(100, settings.sheetWidth * settings.sheetHeight)
   const wasteMultiplier = 1 + Math.max(0, settings.wastePercent) / 100
 
-  let wood18AreaCm2 = 0
-  let back6AreaCm2 = 0
-  let edgeMetersRaw = 0
+  const areaByBucketCm2: Record<SheetThicknessKey, number> = {
+    '6mm': 0,
+    '8mm': 0,
+    '18mm': 0,
+    '22mm': 0,
+  }
 
+  let edgeMetersRaw = 0
   let doorCount = 0
   let hingeCount = 0
   let drawerCount = 0
@@ -100,10 +143,10 @@ export function calculateDesignPricing(
     const { faceW, faceH } = getPanelFaceSize(panel.dimensions, panel.thicknessAxis)
     const faceAreaCm2 = Math.max(0, faceW * faceH)
 
-    if (panel.role === 'back') {
-      back6AreaCm2 += faceAreaCm2
-    } else if (category !== 'base') {
-      wood18AreaCm2 += faceAreaCm2
+    if (category !== 'base') {
+      const thicknessCm = getEffectivePanelThicknessCm(panel)
+      const bucket = classifyThicknessBucket(thicknessCm)
+      areaByBucketCm2[bucket] += faceAreaCm2
     }
 
     edgeMetersRaw += getEdgeMetersForPanel(panel)
@@ -134,23 +177,34 @@ export function calculateDesignPricing(
     }
   }
 
-  const wood18WithWasteCm2 = wood18AreaCm2 * wasteMultiplier
-  const back6WithWasteCm2 = back6AreaCm2 * wasteMultiplier
+  let totalSheetsRaw = 0
+  let totalWoodCostRaw = 0
+  const sheetGroups: SheetThicknessSummary[] = []
 
-  const wood18SheetsRaw = wood18WithWasteCm2 / sheetAreaCm2
-  const back6SheetsRaw = back6WithWasteCm2 / sheetAreaCm2
-  const totalSheetsRaw = wood18SheetsRaw + back6SheetsRaw
+  for (const meta of SHEET_BUCKET_META) {
+    const rawAreaCm2 = areaByBucketCm2[meta.key]
+    if (rawAreaCm2 <= 0) continue
 
-  const wood18AreaSqm = roundTo(wood18AreaCm2 / 10000, 2)
-  const wood18AreaWithWasteSqm = roundTo(wood18WithWasteCm2 / 10000, 2)
-  const wood18SheetsApprox = roundTo(wood18SheetsRaw, 2)
-  const wood18Cost = roundTo(wood18SheetsRaw * settings.sheetPrice18mm, 2)
+    const withWasteCm2 = rawAreaCm2 * wasteMultiplier
+    const sheetsRaw = withWasteCm2 / sheetAreaCm2
+    const unitPrice = settings[meta.priceKey]
+    const cost = roundTo(sheetsRaw * unitPrice, 2)
 
-  const back6AreaSqm = roundTo(back6AreaCm2 / 10000, 2)
-  const back6AreaWithWasteSqm = roundTo(back6WithWasteCm2 / 10000, 2)
-  const back6SheetsApprox = roundTo(back6SheetsRaw, 2)
-  const back6Cost = roundTo(back6SheetsRaw * settings.backSheetPrice6mm, 2)
+    totalSheetsRaw += sheetsRaw
+    totalWoodCostRaw += cost
 
+    sheetGroups.push({
+      key: meta.key,
+      label: meta.label,
+      areaSqm: roundTo(rawAreaCm2 / 10000, 2),
+      areaWithWasteSqm: roundTo(withWasteCm2 / 10000, 2),
+      sheetsApprox: roundTo(sheetsRaw, 2),
+      unitPrice,
+      cost,
+    })
+  }
+
+  const totalWoodCost = roundTo(totalWoodCostRaw, 2)
   const totalSheetsApprox = roundTo(totalSheetsRaw, 2)
   const cuttingCost = roundTo(totalSheetsRaw * settings.cuttingPricePerSheet, 2)
 
@@ -169,7 +223,7 @@ export function calculateDesignPricing(
   )
 
   const preLaborCost = roundTo(
-    wood18Cost + back6Cost + cuttingCost + edgeBandingCost + accessoriesCost,
+    totalWoodCost + cuttingCost + edgeBandingCost + accessoriesCost,
     2
   )
 
@@ -189,19 +243,15 @@ export function calculateDesignPricing(
   const profitAmount = roundTo(totalManufacturingCost * (profitMarginPercent / 100), 2)
   const suggestedSellingPrice = roundTo(totalManufacturingCost + profitAmount, 2)
 
+  const woodRows: PricingLineRow[] = sheetGroups.map((g) => ({
+    key: `wood_${g.key}`,
+    label: g.label,
+    detail: `${g.areaWithWasteSqm} م² شاملة الهالك (~${g.sheetsApprox} لوح)`,
+    cost: g.cost,
+  }))
+
   const rows: PricingLineRow[] = [
-    {
-      key: 'wood18',
-      label: 'ألواح كونتر 18 مم',
-      detail: `${wood18AreaWithWasteSqm} م² شاملة الهالك (~${wood18SheetsApprox} لوح)`,
-      cost: wood18Cost,
-    },
-    {
-      key: 'back6',
-      label: 'ألواح ضهر 6 مم',
-      detail: `${back6AreaWithWasteSqm} م² شاملة الهالك (~${back6SheetsApprox} لوح)`,
-      cost: back6Cost,
-    },
+    ...woodRows,
     {
       key: 'cutting',
       label: 'تكلفة التقطيع',
@@ -259,14 +309,8 @@ export function calculateDesignPricing(
 
   return {
     panelCount: panels.length,
-    wood18AreaSqm,
-    wood18AreaWithWasteSqm,
-    wood18SheetsApprox,
-    wood18Cost,
-    back6AreaSqm,
-    back6AreaWithWasteSqm,
-    back6SheetsApprox,
-    back6Cost,
+    sheetGroups,
+    totalWoodCost,
     totalSheetsApprox,
     cuttingCost,
     edgeBandingMeters,
