@@ -44,6 +44,7 @@ interface TopToolbarProps {
   onOpenWorkshopReport: () => void
   onOpenPricingSettings: () => void
   onOpenEcommerceExport: () => void
+  onOpenAiDesign: () => void
   refImageOpen: boolean
   onToggleRefImage: () => void
   onTogglePartsDrawer: () => void
@@ -60,6 +61,7 @@ export function TopToolbar({
   onOpenWorkshopReport,
   onOpenPricingSettings,
   onOpenEcommerceExport,
+  onOpenAiDesign,
   refImageOpen,
   onToggleRefImage,
   onTogglePartsDrawer,
@@ -485,6 +487,16 @@ export function TopToolbar({
             </div>
           )
         )}
+
+        <button
+          type="button"
+          onClick={onOpenAiDesign}
+          className="flex h-9 items-center gap-1.5 rounded-xl border border-violet-400/50 bg-gradient-to-l from-violet-500/25 to-amber-500/20 px-2.5 text-xs font-extrabold text-violet-100 shadow-sm transition hover:brightness-110 active:scale-[0.98]"
+          title="تحويل صورة أثاث إلى تصميم 3D بالذكاء الاصطناعي (Gemini AI)"
+        >
+          <Sparkles className="h-4 w-4 text-amber-300" />
+          <span className="hidden sm:inline">تصميم بالذكاء الاصطناعي</span>
+        </button>
 
         <button
           ref={mainMenuBtnRef}
