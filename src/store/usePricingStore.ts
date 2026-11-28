@@ -23,6 +23,7 @@ export interface PricingSettings {
 }
 
 const PRICING_STORE_KEY = 'contr3d_pricing_settings_v1'
+const PRICING_API_ENDPOINT = '/api/settings/pricing_config'
 
 export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
   sheetWidth: 122,
@@ -89,6 +90,14 @@ function sanitizePricingSettings(raw: unknown): PricingSettings {
   }
 }
 
+function hasStoredLocalSettings(): boolean {
+  try {
+    return Boolean(window.localStorage.getItem(PRICING_STORE_KEY))
+  } catch {
+    return false
+  }
+}
+
 function loadInitialSettings(): PricingSettings {
   try {
     const raw = window.localStorage.getItem(PRICING_STORE_KEY)
@@ -107,29 +116,101 @@ function persistSettings(settings: PricingSettings): void {
   }
 }
 
+async function putPricingSettingsToServer(settings: PricingSettings): Promise<boolean> {
+  const res = await fetch(PRICING_API_ENDPOINT, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ value: settings }),
+  })
+  return res.ok
+}
+
 interface PricingStoreState {
   settings: PricingSettings
+  isSyncing: boolean
+  isSaving: boolean
+  lastSyncError: string | null
   updateSettings: (patch: Partial<PricingSettings>) => void
-  saveSettings: () => void
-  resetDefaults: () => void
+  loadFromServer: () => Promise<void>
+  saveSettings: () => Promise<boolean>
+  resetDefaults: () => Promise<void>
 }
 
 export const usePricingStore = create<PricingStoreState>((set, get) => ({
   settings: loadInitialSettings(),
+  isSyncing: false,
+  isSaving: false,
+  lastSyncError: null,
 
   updateSettings: (patch) => {
     const next = sanitizePricingSettings({ ...get().settings, ...patch })
     persistSettings(next)
-    set({ settings: next })
+    set({ settings: next, lastSyncError: null })
   },
 
-  saveSettings: () => {
-    persistSettings(get().settings)
+  loadFromServer: async () => {
+    const hadLocalCache = hasStoredLocalSettings()
+    set({ isSyncing: true, lastSyncError: null })
+
+    try {
+      const res = await fetch(PRICING_API_ENDPOINT)
+      if (!res.ok) {
+        set({ isSyncing: false })
+        return
+      }
+      const data = (await res.json()) as { exists?: boolean; value?: unknown }
+
+      if (data.exists && data.value && typeof data.value === 'object') {
+        const clean = sanitizePricingSettings(data.value)
+        persistSettings(clean)
+        set({ settings: clean, isSyncing: false, lastSyncError: null })
+        return
+      }
+
+      // إذا كانت قاعدة البيانات فارغة وتوجد إعدادات قديمة في localStorage، ارفعها مرة واحدة تلقائياً
+      if (hadLocalCache) {
+        const localSettings = get().settings
+        await putPricingSettingsToServer(localSettings)
+      }
+      set({ isSyncing: false, lastSyncError: null })
+    } catch {
+      set({ isSyncing: false })
+    }
   },
 
-  resetDefaults: () => {
+  saveSettings: async () => {
+    const current = get().settings
+    persistSettings(current)
+    set({ isSaving: true, lastSyncError: null })
+
+    try {
+      const ok = await putPricingSettingsToServer(current)
+      if (!ok) {
+        set({
+          isSaving: false,
+          lastSyncError: 'تم الحفظ محلياً، لكن تعذر الحفظ في قاعدة البيانات.',
+        })
+        return false
+      }
+      set({ isSaving: false, lastSyncError: null })
+      return true
+    } catch {
+      set({
+        isSaving: false,
+        lastSyncError: 'تم الحفظ محلياً، لكن تعذر الاتصال بالسيرفر.',
+      })
+      return false
+    }
+  },
+
+  resetDefaults: async () => {
     const next = { ...DEFAULT_PRICING_SETTINGS }
     persistSettings(next)
-    set({ settings: next })
+    set({ settings: next, lastSyncError: null })
+    try {
+      await putPricingSettingsToServer(next)
+    } catch {
+      // محفوظ محلياً كـ Cache احتياطي
+    }
   },
 }))

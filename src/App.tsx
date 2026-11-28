@@ -22,6 +22,7 @@ import { TopToolbar } from './components/ui/TopToolbar'
 import { WorkshopReportModal } from './components/ui/WorkshopReportModal'
 import { useAutoSave } from './hooks/useAutoSave'
 import { useDesignStore } from './store/useDesignStore'
+import { usePricingStore } from './store/usePricingStore'
 import { checkStoredAuthSession, clearAuthSession } from './utils/auth'
 
 function WorkspaceApp({ onLock }: { onLock: () => void }) {
@@ -30,6 +31,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
   useEffect(() => {
     void useDesignStore.getState().refreshSavedDesigns()
     void useDesignStore.getState().refreshCustomTemplates()
+    void usePricingStore.getState().loadFromServer()
   }, [])
   const [designsModalOpen, setDesignsModalOpen] = useState(false)
   const [focusNameOnOpen, setFocusNameOnOpen] = useState(false)

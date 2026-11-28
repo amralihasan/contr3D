@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Coins,
   Layers,
+  Loader2,
   PackageCheck,
   RotateCcw,
   Save,
@@ -79,6 +80,8 @@ const LABOR_MODES: { id: LaborMode; label: string }[] = [
 
 export function PricingSettingsPage({ open, onClose }: PricingSettingsPageProps) {
   const settings = usePricingStore((s) => s.settings)
+  const isSaving = usePricingStore((s) => s.isSaving)
+  const lastSyncError = usePricingStore((s) => s.lastSyncError)
   const updateSettings = usePricingStore((s) => s.updateSettings)
   const saveSettings = usePricingStore((s) => s.saveSettings)
   const resetDefaults = usePricingStore((s) => s.resetDefaults)
@@ -102,15 +105,17 @@ export function PricingSettingsPage({ open, onClose }: PricingSettingsPageProps)
     updateSettings({ [key]: val })
   }
 
-  const handleSave = () => {
-    saveSettings()
-    setSavedNotice(true)
-    if (noticeTimerRef.current !== null) {
-      window.clearTimeout(noticeTimerRef.current)
+  const handleSave = async () => {
+    const ok = await saveSettings()
+    if (ok) {
+      setSavedNotice(true)
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current)
+      }
+      noticeTimerRef.current = window.setTimeout(() => {
+        setSavedNotice(false)
+      }, 2400)
     }
-    noticeTimerRef.current = window.setTimeout(() => {
-      setSavedNotice(false)
-    }, 2400)
   }
 
   return (
@@ -141,11 +146,17 @@ export function PricingSettingsPage({ open, onClose }: PricingSettingsPageProps)
               <span>تم حفظ الإعدادات</span>
             </span>
           )}
+          {lastSyncError && (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200">
+              {lastSyncError}
+            </span>
+          )}
 
           <button
             type="button"
-            onClick={resetDefaults}
-            className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
+            disabled={isSaving}
+            onClick={() => void resetDefaults()}
+            className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
           >
             <RotateCcw className="h-4 w-4 text-slate-300" />
             <span>استعادة الافتراضي</span>
@@ -153,11 +164,16 @@ export function PricingSettingsPage({ open, onClose }: PricingSettingsPageProps)
 
           <button
             type="button"
-            onClick={handleSave}
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400"
+            disabled={isSaving}
+            onClick={() => void handleSave()}
+            className="flex h-11 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
           >
-            <Save className="h-4 w-4" />
-            <span>حفظ الإعدادات</span>
+            {isSaving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+            <span>{isSaving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}</span>
           </button>
 
           <button
