@@ -221,6 +221,19 @@ export function TopToolbar({
     setSystemMenuOpen(false)
   }
 
+  const handleStartNewDesign = () => {
+    if (
+      hasUnsavedChanges &&
+      panelsCount > 0 &&
+      !window.confirm(
+        'توجد تعديلات غير محفوظة في التصميم الحالي. هل تريد بدء تصميم جديد فارغ؟'
+      )
+    ) {
+      return
+    }
+    newEmptyDesign()
+  }
+
   return (
     <header className="z-30 flex h-[52px] min-h-[52px] select-none items-center justify-between gap-2 border-b border-slate-800/90 bg-slate-900/95 px-2.5 backdrop-blur-md">
       {/* اليمين: قائمة الأجزاء (للموبايل) + اسم المشروع + التراجع والإعادة */}
@@ -378,20 +391,9 @@ export function TopToolbar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => {
-              if (
-                hasUnsavedChanges &&
-                panelsCount > 0 &&
-                !window.confirm(
-                  'توجد تعديلات غير محفوظة في التصميم الحالي. هل تريد بدء تصميم جديد فارغ؟'
-                )
-              ) {
-                return
-              }
-              newEmptyDesign()
-            }}
+            onClick={handleStartNewDesign}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
-            title="تصميم جديد"
+            title="تصميم جديد (Alt+N)"
             aria-label="تصميم جديد"
           >
             <FilePlus className="h-4 w-4" />
@@ -418,7 +420,7 @@ export function TopToolbar({
             type="button"
             onClick={onOpenDesignsModal}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
-            title="فتح التصاميم"
+            title="فتح التصاميم (Ctrl+O)"
             aria-label="فتح التصاميم"
           >
             <FolderOpen className="h-4 w-4" />
@@ -720,7 +722,12 @@ export function TopToolbar({
                           ? 'تم الحفظ'
                           : 'حفظ'}
                     </span>
-                    <span className="text-[10px] text-slate-500">Ctrl+S</span>
+                    <kbd
+                      dir="ltr"
+                      className="rounded border border-slate-700/80 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400"
+                    >
+                      Ctrl+S
+                    </kbd>
                   </button>
 
                   <button
@@ -746,16 +753,44 @@ export function TopToolbar({
                 <button
                   type="button"
                   onClick={() => {
+                    handleStartNewDesign()
+                    closeMainMenu()
+                  }}
+                  title="بدء تصميم جديد فارغ (Alt+N)"
+                  className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                >
+                  <FilePlus className="h-4 w-4 shrink-0 text-sky-400" />
+                  <span className="flex-1">تصميم جديد</span>
+                  <kbd
+                    dir="ltr"
+                    className="rounded border border-slate-700/80 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400"
+                  >
+                    Alt+N
+                  </kbd>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     onOpenDesignsModal()
                     closeMainMenu()
                   }}
+                  title="فتح نافذة التصاميم المحفوظة (Ctrl+O / Cmd+O)"
                   className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-amber-200 transition hover:bg-amber-500/15"
                 >
                   <FolderOpen className="h-4 w-4 shrink-0 text-amber-400" />
-                  <span className="flex-1">التصاميم</span>
-                  {hasUnsavedChanges && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
-                  )}
+                  <span className="flex flex-1 items-center gap-1.5">
+                    <span>التصاميم</span>
+                    {hasUnsavedChanges && (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                    )}
+                  </span>
+                  <kbd
+                    dir="ltr"
+                    className="rounded border border-slate-700/80 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400"
+                  >
+                    Ctrl+O
+                  </kbd>
                 </button>
               </div>
 
@@ -771,10 +806,17 @@ export function TopToolbar({
                     onOpenWorkshopReport()
                     closeMainMenu()
                   }}
+                  title="فتح تقرير الورشة وكشف التقطيع (Alt+W)"
                   className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/15"
                 >
                   <ClipboardList className="h-4 w-4 shrink-0 text-emerald-400" />
-                  <span>تقرير الورشة وكشف التقطيع</span>
+                  <span className="flex-1">تقرير الورشة وكشف التقطيع</span>
+                  <kbd
+                    dir="ltr"
+                    className="rounded border border-slate-700/80 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400"
+                  >
+                    Alt+W
+                  </kbd>
                 </button>
 
                 <button
@@ -783,10 +825,17 @@ export function TopToolbar({
                     onOpenPricingSettings()
                     closeMainMenu()
                   }}
+                  title="فتح التسعير وإعدادات التكلفة (Alt+P)"
                   className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-amber-200 transition hover:bg-amber-500/15"
                 >
                   <Calculator className="h-4 w-4 shrink-0 text-amber-400" />
-                  <span>التسعير وإعدادات التكلفة</span>
+                  <span className="flex-1">التسعير وإعدادات التكلفة</span>
+                  <kbd
+                    dir="ltr"
+                    className="rounded border border-slate-700/80 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400"
+                  >
+                    Alt+P
+                  </kbd>
                 </button>
               </div>
 
@@ -803,10 +852,17 @@ export function TopToolbar({
                     onOpenEcommerceExport()
                     closeMainMenu()
                   }}
+                  title="تصدير صورة مقاسات للمتجر (Alt+E)"
                   className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-right text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/15 disabled:opacity-50"
                 >
                   <Camera className="h-4 w-4 shrink-0 text-indigo-400" />
-                  <span>صورة للمتجر</span>
+                  <span className="flex-1">صورة للمتجر</span>
+                  <kbd
+                    dir="ltr"
+                    className="rounded border border-slate-700/80 bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400"
+                  >
+                    Alt+E
+                  </kbd>
                 </button>
 
                 <button

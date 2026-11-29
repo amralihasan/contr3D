@@ -18,6 +18,7 @@ import {
   type CornerCutout,
   type CornerRadius,
   type CustomTemplate,
+  type DesignFolder,
   type DimensionPlacement,
   type EdgeBanding,
   type EdgeSide,
@@ -45,15 +46,20 @@ import { computeOverallDimensions } from '../utils/dimensions'
 import { clampCornerCutout, clampCornerRadius } from '../utils/panelGeometry'
 import { clampPanelAboveFloor, getWorldHalfExtents, roundTo } from '../utils/snapping'
 import {
+  createFolderOnServer,
   deepClone,
   deleteCustomTemplate,
   deleteCustomTemplateFromServer,
   deleteDesignFromServer,
+  deleteFolderOnServer,
   fetchCustomTemplatesFromServer,
   fetchDesignByIdFromServer,
   fetchDesignsFromServer,
+  fetchFoldersFromServer,
   loadCustomTemplates,
   loadUiPreferences,
+  moveDesignToFolderOnServer,
+  renameFolderOnServer,
   sanitizeGuides,
   sanitizePanels,
   saveAutosave,
@@ -370,8 +376,11 @@ interface DesignState {
 
   // Persistence
   currentDesignId: string | null
+  currentDesignFolderId: string | null
   currentDesignName: string
   savedDesigns: SavedDesignSummary[]
+  folders: DesignFolder[]
+  foldersLoading: boolean
   designsLoading: boolean
   designsActionLoading: boolean
   designsError: string | null
@@ -385,6 +394,12 @@ interface DesignState {
   performAutoSave: () => Promise<boolean>
   clearDesignsError: () => void
   refreshSavedDesigns: () => Promise<SavedDesignSummary[]>
+  refreshFolders: () => Promise<DesignFolder[]>
+  createFolder: (name: string) => Promise<DesignFolder | null>
+  renameFolder: (id: string, name: string) => Promise<boolean>
+  deleteFolder: (id: string) => Promise<boolean>
+  moveDesignToFolder: (designId: string, folderId: string | null) => Promise<boolean>
+  setCurrentDesignFolderId: (folderId: string | null) => void
   handleWorkspaceChanged: () => Promise<void>
   refreshCustomTemplates: () => Promise<void>
   newEmptyDesign: () => void
@@ -393,7 +408,11 @@ interface DesignState {
   saveAsCustomTemplate: (name: string, scope: 'all' | 'selected') => CustomTemplate | null
   applyCustomTemplate: (templateId: string, mode: 'replace' | 'append') => void
   removeCustomTemplate: (templateId: string) => void
-  saveCurrentDesign: (name: string, asNew?: boolean) => Promise<SavedDesign | null>
+  saveCurrentDesign: (
+    name: string,
+    asNew?: boolean,
+    folderId?: string | null
+  ) => Promise<SavedDesign | null>
   quickSaveCurrentDesign: () => Promise<'saved' | 'needs_name' | 'error'>
   importDesignProject: (data: {
     name: string
@@ -516,8 +535,11 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
   dragSnapshot: null,
 
   currentDesignId: null,
+  currentDesignFolderId: null,
   currentDesignName: 'تصميم جديد',
   savedDesigns: [],
+  folders: [],
+  foldersLoading: false,
   designsLoading: false,
   designsActionLoading: false,
   designsError: null,
@@ -1960,10 +1982,102 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
     if (currentDesignId !== null && !hasUnsavedChanges) {
       get().newEmptyDesign()
     } else if (currentDesignId !== null) {
-      set({ currentDesignId: null, lastSavedAt: null })
+      set({ currentDesignId: null, currentDesignFolderId: null, lastSavedAt: null })
+    } else {
+      set({ currentDesignFolderId: null })
     }
-    await get().refreshSavedDesigns()
+    await Promise.all([get().refreshFolders(), get().refreshSavedDesigns()])
   },
+
+  refreshFolders: async () => {
+    set({ foldersLoading: true })
+    try {
+      const list = await fetchFoldersFromServer()
+      set({ folders: list, foldersLoading: false })
+      return list
+    } catch {
+      set({ foldersLoading: false })
+      return get().folders
+    }
+  },
+
+  createFolder: async (name) => {
+    set({ foldersLoading: true, designsError: null })
+    try {
+      const { folder, folders } = await createFolderOnServer(name)
+      set({
+        folders,
+        foldersLoading: false,
+        statusToast: folder ? `تم إنشاء مجلد: ${folder.name}` : 'تم إنشاء المجلد',
+      })
+      return folder
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر إنشاء المجلد.'
+      set({ foldersLoading: false, designsError: message, statusToast: message })
+      return null
+    }
+  },
+
+  renameFolder: async (id, name) => {
+    set({ foldersLoading: true, designsError: null })
+    try {
+      const { folders } = await renameFolderOnServer(id, name)
+      set({
+        folders,
+        foldersLoading: false,
+        statusToast: 'تم تعديل اسم المجلد',
+      })
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر تعديل اسم المجلد.'
+      set({ foldersLoading: false, designsError: message, statusToast: message })
+      return false
+    }
+  },
+
+  deleteFolder: async (id) => {
+    set({ foldersLoading: true, designsError: null })
+    try {
+      const folders = await deleteFolderOnServer(id)
+      set((state) => ({
+        folders,
+        foldersLoading: false,
+        currentDesignFolderId: state.currentDesignFolderId === id ? null : state.currentDesignFolderId,
+        savedDesigns: state.savedDesigns.map((d) =>
+          d.folderId === id ? { ...d, folderId: null } : d
+        ),
+        statusToast: 'تم حذف المجلد ونقل تصاميمه إلى "بدون مجلد"',
+      }))
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر حذف المجلد.'
+      set({ foldersLoading: false, designsError: message, statusToast: message })
+      return false
+    }
+  },
+
+  moveDesignToFolder: async (designId, folderId) => {
+    set({ designsActionLoading: true, designsError: null })
+    try {
+      const savedFolderId = await moveDesignToFolderOnServer(designId, folderId)
+      set((state) => ({
+        designsActionLoading: false,
+        currentDesignFolderId:
+          state.currentDesignId === designId ? savedFolderId : state.currentDesignFolderId,
+        savedDesigns: state.savedDesigns.map((d) =>
+          d.id === designId ? { ...d, folderId: savedFolderId } : d
+        ),
+        statusToast: savedFolderId ? 'تم نقل التصميم إلى المجلد' : 'تم نقل التصميم إلى بدون مجلد',
+      }))
+      return true
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'تعذر نقل التصميم.'
+      set({ designsActionLoading: false, designsError: message, statusToast: message })
+      return false
+    }
+  },
+
+  setCurrentDesignFolderId: (folderId) => set({ currentDesignFolderId: folderId }),
 
   refreshCustomTemplates: async () => {
     const serverTemplates = await fetchCustomTemplatesFromServer()
@@ -2054,6 +2168,7 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
       selectedGuideId: null,
       activeReferenceEdge: null,
       currentDesignId: null,
+      currentDesignFolderId: null,
       currentDesignName: 'تصميم جديد',
       lastSavedAt: null,
       lastSaveKind: null,
@@ -2294,8 +2409,10 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
     })
   },
 
-  saveCurrentDesign: async (name, asNew = false) => {
-    const { panels, guides, currentDesignId } = get()
+  saveCurrentDesign: async (name, asNew = false, folderIdOverride) => {
+    const { panels, guides, currentDesignId, currentDesignFolderId } = get()
+    const targetFolderId =
+      folderIdOverride !== undefined ? folderIdOverride : currentDesignFolderId
     const thumbnail = captureSceneThumbnail()
     set({ designsActionLoading: true, designsError: null })
 
@@ -2307,6 +2424,7 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
         guides,
         thumbnail,
         asNew,
+        folderId: targetFolderId,
       })
 
       const nextSignature = computeDesignSignature(panels, guides)
@@ -2320,6 +2438,7 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
         savedDesigns: nextList,
         designsActionLoading: false,
         currentDesignId: design.id,
+        currentDesignFolderId: design.folderId ?? targetFolderId ?? null,
         currentDesignName: design.name,
         lastSavedAt: design.updatedAt,
         lastSaveKind: 'manual',
@@ -2432,6 +2551,7 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
         selectedGuideId: null,
         activeReferenceEdge: null,
         currentDesignId: found.id,
+        currentDesignFolderId: found.folderId ?? null,
         currentDesignName: found.name,
         lastSavedAt: found.updatedAt || null,
         lastSaveKind: 'manual',

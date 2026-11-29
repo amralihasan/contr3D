@@ -212,8 +212,17 @@ export interface GuideLine {
   labelPosition: Vec3
 }
 
+export interface DesignFolder {
+  id: string
+  name: string
+  workspaceId: string
+  createdAt: number
+}
+
 export interface SavedDesign {
   id: string
+  workspaceId?: string
+  folderId?: string | null
   name: string
   createdAt: number
   updatedAt: number
@@ -224,6 +233,8 @@ export interface SavedDesign {
 
 export interface SavedDesignSummary {
   id: string
+  workspaceId?: string
+  folderId?: string | null
   name: string
   createdAt: number
   updatedAt: number

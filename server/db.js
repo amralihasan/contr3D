@@ -157,49 +157,51 @@ export async function dbTransaction(callback) {
 
 export async function upsertDesignRow(txOrRoot, designRow) {
   const runner = txOrRoot ?? rootQueries
-  const { id, workspaceId, name, dataJson, createdAt, updatedAt } = designRow
+  const { id, workspaceId, folderId = null, name, dataJson, createdAt, updatedAt } = designRow
 
   if (isMysql) {
     return runner.run(
-      `INSERT INTO designs (id, workspace_id, name, data, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO designs (id, workspace_id, folder_id, name, data, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          workspace_id = VALUES(workspace_id),
+         folder_id = VALUES(folder_id),
          name = VALUES(name),
          data = VALUES(data),
          updated_at = VALUES(updated_at)`,
-      [id, workspaceId, name, dataJson, createdAt, updatedAt]
+      [id, workspaceId, folderId, name, dataJson, createdAt, updatedAt]
     )
   }
 
   return runner.run(
-    `INSERT INTO designs (id, workspace_id, name, data, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO designs (id, workspace_id, folder_id, name, data, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        workspace_id = excluded.workspace_id,
+       folder_id = excluded.folder_id,
        name = excluded.name,
        data = excluded.data,
        updated_at = excluded.updated_at`,
-    [id, workspaceId, name, dataJson, createdAt, updatedAt]
+    [id, workspaceId, folderId, name, dataJson, createdAt, updatedAt]
   )
 }
 
 export async function insertIgnoreDesignRow(txOrRoot, designRow) {
   const runner = txOrRoot ?? rootQueries
-  const { id, workspaceId, name, dataJson, createdAt, updatedAt } = designRow
+  const { id, workspaceId, folderId = null, name, dataJson, createdAt, updatedAt } = designRow
 
   if (isMysql) {
     return runner.run(
-      `INSERT IGNORE INTO designs (id, workspace_id, name, data, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, workspaceId, name, dataJson, createdAt, updatedAt]
+      `INSERT IGNORE INTO designs (id, workspace_id, folder_id, name, data, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, workspaceId, folderId, name, dataJson, createdAt, updatedAt]
     )
   }
 
   return runner.run(
-    `INSERT OR IGNORE INTO designs (id, workspace_id, name, data, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, workspaceId, name, dataJson, createdAt, updatedAt]
+    `INSERT OR IGNORE INTO designs (id, workspace_id, folder_id, name, data, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [id, workspaceId, folderId, name, dataJson, createdAt, updatedAt]
   )
 }
 
@@ -291,15 +293,29 @@ export async function ensureDatabaseTables() {
     `)
 
     await dbRun(`
+      CREATE TABLE IF NOT EXISTS design_folders (
+        id VARCHAR(128) NOT NULL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        workspace_id VARCHAR(128) NOT NULL,
+        created_at DATETIME NOT NULL,
+        INDEX idx_design_folders_workspace_id (workspace_id),
+        CONSTRAINT fk_df_workspace
+          FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    `)
+
+    await dbRun(`
       CREATE TABLE IF NOT EXISTS designs (
         id VARCHAR(128) NOT NULL PRIMARY KEY,
         workspace_id VARCHAR(128) NULL,
+        folder_id VARCHAR(128) NULL,
         name VARCHAR(255) NOT NULL,
         data LONGTEXT NOT NULL,
         created_at DATETIME NOT NULL,
         updated_at DATETIME NOT NULL,
         INDEX idx_designs_updated_at (updated_at),
-        INDEX idx_designs_workspace_id (workspace_id)
+        INDEX idx_designs_workspace_id (workspace_id),
+        INDEX idx_designs_folder_id (folder_id)
       ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
     `)
 
@@ -308,6 +324,16 @@ export async function ensureDatabaseTables() {
       await dbRun(`ALTER TABLE designs ADD COLUMN workspace_id VARCHAR(128) NULL AFTER id`)
       try {
         await dbRun(`CREATE INDEX idx_designs_workspace_id ON designs (workspace_id)`)
+      } catch {
+        // index may already exist
+      }
+    }
+
+    const folderColRows = await dbAll(`SHOW COLUMNS FROM designs LIKE 'folder_id'`)
+    if (folderColRows.length === 0) {
+      await dbRun(`ALTER TABLE designs ADD COLUMN folder_id VARCHAR(128) NULL AFTER workspace_id`)
+      try {
+        await dbRun(`CREATE INDEX idx_designs_folder_id ON designs (folder_id)`)
       } catch {
         // index may already exist
       }
@@ -348,9 +374,19 @@ export async function ensureDatabaseTables() {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS design_folders (
+      id TEXT NOT NULL PRIMARY KEY,
+      name TEXT NOT NULL,
+      workspace_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_folders_workspace_id ON design_folders (workspace_id);
+
     CREATE TABLE IF NOT EXISTS designs (
       id TEXT NOT NULL PRIMARY KEY,
       workspace_id TEXT NULL,
+      folder_id TEXT NULL,
       name TEXT NOT NULL,
       data TEXT NOT NULL,
       created_at TEXT NOT NULL,
@@ -370,7 +406,12 @@ export async function ensureDatabaseTables() {
   if (!hasWorkspaceCol) {
     sqliteDb.exec(`ALTER TABLE designs ADD COLUMN workspace_id TEXT NULL;`)
   }
+  const hasFolderCol = designCols.some((c) => c && c.name === 'folder_id')
+  if (!hasFolderCol) {
+    sqliteDb.exec(`ALTER TABLE designs ADD COLUMN folder_id TEXT NULL;`)
+  }
   sqliteDb.exec(`CREATE INDEX IF NOT EXISTS idx_designs_workspace_id ON designs (workspace_id);`)
+  sqliteDb.exec(`CREATE INDEX IF NOT EXISTS idx_designs_folder_id ON designs (folder_id);`)
 }
 
 export async function ensureDefaultSeedAndMigrate() {

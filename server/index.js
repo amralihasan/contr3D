@@ -93,6 +93,15 @@ function toWorkspaceDto(row) {
   }
 }
 
+function toFolderDto(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    workspaceId: row.workspace_id,
+    createdAt: toTimestampMs(row.created_at, Date.now()),
+  }
+}
+
 function normalizeDesignRow(row) {
   const parsed = parseJsonColumn(row.data)
   if (!parsed || typeof parsed !== 'object') return null
@@ -111,10 +120,16 @@ function normalizeDesignRow(row) {
         ? row.name.trim()
         : 'تصميم بدون اسم'
 
+  const folderId =
+    typeof row.folder_id === 'string' && row.folder_id.trim()
+      ? row.folder_id.trim()
+      : null
+
   return {
     ...parsed,
     id: safeId,
     workspaceId: typeof row.workspace_id === 'string' ? row.workspace_id : parsed.workspaceId,
+    folderId,
     name,
     createdAt,
     updatedAt,
@@ -135,9 +150,15 @@ function toDesignSummary(record) {
       ? record.createdAt
       : updatedAt
 
+  const folderId =
+    typeof record.folderId === 'string' && record.folderId.trim()
+      ? record.folderId.trim()
+      : null
+
   return {
     id: record.id,
     workspaceId: record.workspaceId,
+    folderId,
     name: typeof record.name === 'string' && record.name.trim() ? record.name : 'تصميم بدون اسم',
     createdAt,
     updatedAt,
@@ -486,7 +507,7 @@ app.delete('/api/workspaces/:id', requireAuth, async (req, res) => {
 
       if (fallback) {
         fallbackWsId = fallback.id
-        await tx.run('UPDATE designs SET workspace_id = ? WHERE workspace_id = ?', [
+        await tx.run('UPDATE designs SET workspace_id = ?, folder_id = NULL WHERE workspace_id = ?', [
           fallback.id,
           safeId,
         ])
@@ -715,6 +736,183 @@ app.delete('/api/users/:id', requireAuth, requireAdmin, async (req, res) => {
 })
 
 // ======================================================
+// 3ب. إدارة مجلدات التصاميم المرتبطة بمساحة العمل (Folders)
+// ======================================================
+async function listFoldersForWorkspace(workspaceId) {
+  const rows = await dbAll(
+    'SELECT id, name, workspace_id, created_at FROM design_folders WHERE workspace_id = ? ORDER BY created_at ASC',
+    [workspaceId]
+  )
+  return rows.map(toFolderDto)
+}
+
+async function resolveFolderIdForWorkspace(rawFolderId, workspaceId) {
+  if (rawFolderId === null || rawFolderId === '') {
+    return { ok: true, folderId: null }
+  }
+  if (typeof rawFolderId !== 'string') {
+    return { ok: false, status: 400, error: 'معرّف المجلد غير صالح.' }
+  }
+  const safeFolderId = sanitizeId(rawFolderId)
+  if (!safeFolderId || safeFolderId !== rawFolderId) {
+    return { ok: false, status: 400, error: 'معرّف المجلد غير صالح.' }
+  }
+  const folderRow = await dbGet(
+    'SELECT id FROM design_folders WHERE id = ? AND workspace_id = ? LIMIT 1',
+    [safeFolderId, workspaceId]
+  )
+  if (!folderRow) {
+    return { ok: false, status: 404, error: 'المجلد غير موجود في مساحة العمل الحالية.' }
+  }
+  return { ok: true, folderId: safeFolderId }
+}
+
+app.get('/api/folders', requireAuth, async (req, res) => {
+  try {
+    const wsRes = await resolveActiveWorkspaceId(req, req.user)
+    if (!wsRes.ok) {
+      res.status(wsRes.status).json({ error: wsRes.error })
+      return
+    }
+    const folders = await listFoldersForWorkspace(wsRes.workspaceId)
+    res.json({ folders, workspaceId: wsRes.workspaceId })
+  } catch (err) {
+    console.error('Failed to list folders:', err)
+    res.status(500).json({ error: 'تعذر جلب قائمة المجلدات.' })
+  }
+})
+
+app.post('/api/folders', requireAuth, async (req, res) => {
+  try {
+    const wsRes = await resolveActiveWorkspaceId(req, req.user)
+    if (!wsRes.ok) {
+      res.status(wsRes.status).json({ error: wsRes.error })
+      return
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {}
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    if (!name || name.length > 100) {
+      res.status(400).json({ error: 'يرجى إدخال اسم صالح للمجلد (100 حرف كحد أقصى).' })
+      return
+    }
+
+    const dup = await dbGet(
+      'SELECT id FROM design_folders WHERE workspace_id = ? AND LOWER(name) = LOWER(?) LIMIT 1',
+      [wsRes.workspaceId, name]
+    )
+    if (dup) {
+      res.status(409).json({ error: 'يوجد مجلد بنفس هذا الاسم في مساحة العمل الحالية.' })
+      return
+    }
+
+    const nowMs = Date.now()
+    const newId = `fld_${nowMs}_${Math.random().toString(36).slice(2, 7)}`
+    await dbRun(
+      'INSERT INTO design_folders (id, name, workspace_id, created_at) VALUES (?, ?, ?, ?)',
+      [newId, name, wsRes.workspaceId, toDbDateTime(nowMs)]
+    )
+
+    const folders = await listFoldersForWorkspace(wsRes.workspaceId)
+    const folder = folders.find((f) => f.id === newId) ?? {
+      id: newId,
+      name,
+      workspaceId: wsRes.workspaceId,
+      createdAt: nowMs,
+    }
+    res.status(201).json({ folder, folders })
+  } catch (err) {
+    console.error('Failed to create folder:', err)
+    res.status(500).json({ error: 'تعذر إنشاء المجلد.' })
+  }
+})
+
+app.put('/api/folders/:id', requireAuth, async (req, res) => {
+  const safeId = sanitizeId(req.params.id)
+  if (!safeId || safeId !== req.params.id) {
+    res.status(400).json({ error: 'معرّف المجلد غير صالح.' })
+    return
+  }
+
+  try {
+    const existing = await dbGet(
+      'SELECT id, name, workspace_id, created_at FROM design_folders WHERE id = ? LIMIT 1',
+      [safeId]
+    )
+    if (!existing) {
+      res.status(404).json({ error: 'المجلد غير موجود.' })
+      return
+    }
+
+    const access = await getAccessibleWorkspaceRow(req.user, existing.workspace_id)
+    if (access.exists && !access.allowed) {
+      res.status(403).json({ error: 'ليس لديك صلاحية تعديل هذا المجلد.' })
+      return
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {}
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    if (!name || name.length > 100) {
+      res.status(400).json({ error: 'يرجى إدخال اسم صالح للمجلد.' })
+      return
+    }
+
+    const dup = await dbGet(
+      'SELECT id FROM design_folders WHERE workspace_id = ? AND LOWER(name) = LOWER(?) AND id <> ? LIMIT 1',
+      [existing.workspace_id, name, safeId]
+    )
+    if (dup) {
+      res.status(409).json({ error: 'يوجد مجلد آخر بنفس هذا الاسم.' })
+      return
+    }
+
+    await dbRun('UPDATE design_folders SET name = ? WHERE id = ?', [name, safeId])
+    const folders = await listFoldersForWorkspace(existing.workspace_id)
+    const folder = folders.find((f) => f.id === safeId)
+    res.json({ folder, folders })
+  } catch (err) {
+    console.error('Failed to update folder:', err)
+    res.status(500).json({ error: 'تعذر تعديل اسم المجلد.' })
+  }
+})
+
+app.delete('/api/folders/:id', requireAuth, async (req, res) => {
+  const safeId = sanitizeId(req.params.id)
+  if (!safeId || safeId !== req.params.id) {
+    res.status(400).json({ error: 'معرّف المجلد غير صالح.' })
+    return
+  }
+
+  try {
+    const existing = await dbGet(
+      'SELECT id, workspace_id FROM design_folders WHERE id = ? LIMIT 1',
+      [safeId]
+    )
+    if (!existing) {
+      res.status(404).json({ error: 'المجلد غير موجود أو تم حذفه مسبقاً.' })
+      return
+    }
+
+    const access = await getAccessibleWorkspaceRow(req.user, existing.workspace_id)
+    if (access.exists && !access.allowed) {
+      res.status(403).json({ error: 'ليس لديك صلاحية حذف هذا المجلد.' })
+      return
+    }
+
+    await dbTransaction(async (tx) => {
+      await tx.run('UPDATE designs SET folder_id = NULL WHERE folder_id = ?', [safeId])
+      await tx.run('DELETE FROM design_folders WHERE id = ?', [safeId])
+    })
+
+    const folders = await listFoldersForWorkspace(existing.workspace_id)
+    res.json({ ok: true, id: safeId, folders })
+  } catch (err) {
+    console.error('Failed to delete folder:', err)
+    res.status(500).json({ error: 'تعذر حذف المجلد.' })
+  }
+})
+
+// ======================================================
 // 4. نقاط نهاية التصاميم المرتبطة بمساحة العمل (Designs)
 // ======================================================
 app.get('/api/designs', requireAuth, async (req, res) => {
@@ -726,7 +924,7 @@ app.get('/api/designs', requireAuth, async (req, res) => {
     }
 
     const rows = await dbAll(
-      'SELECT id, workspace_id, name, data, created_at, updated_at FROM designs WHERE workspace_id = ? ORDER BY updated_at DESC',
+      'SELECT id, workspace_id, folder_id, name, data, created_at, updated_at FROM designs WHERE workspace_id = ? ORDER BY updated_at DESC',
       [wsRes.workspaceId]
     )
     const summaries = []
@@ -755,7 +953,7 @@ app.get('/api/designs/backup', requireAuth, async (req, res) => {
     }
 
     const rows = await dbAll(
-      'SELECT id, workspace_id, name, data, created_at, updated_at FROM designs WHERE workspace_id = ? ORDER BY updated_at DESC',
+      'SELECT id, workspace_id, folder_id, name, data, created_at, updated_at FROM designs WHERE workspace_id = ? ORDER BY updated_at DESC',
       [wsRes.workspaceId]
     )
     const designs = []
@@ -799,7 +997,7 @@ app.get('/api/designs/:id', requireAuth, async (req, res) => {
 
   try {
     const row = await dbGet(
-      'SELECT id, workspace_id, name, data, created_at, updated_at FROM designs WHERE id = ? LIMIT 1',
+      'SELECT id, workspace_id, folder_id, name, data, created_at, updated_at FROM designs WHERE id = ? LIMIT 1',
       [safeId]
     )
     if (!row) {
@@ -852,7 +1050,7 @@ async function handleUpsertDesign(req, res, forcedId) {
 
     let existing = null
     const existingRow = await dbGet(
-      'SELECT id, workspace_id, name, data, created_at, updated_at FROM designs WHERE id = ? LIMIT 1',
+      'SELECT id, workspace_id, folder_id, name, data, created_at, updated_at FROM designs WHERE id = ? LIMIT 1',
       [safeId]
     )
     if (existingRow) {
@@ -871,6 +1069,18 @@ async function handleUpsertDesign(req, res, forcedId) {
     }
 
     const targetWorkspaceId = wsRes.workspaceId
+    let targetFolderId = existing?.folderId ?? null
+    const hasFolderInput = 'folderId' in body || 'folder_id' in body
+    if (hasFolderInput) {
+      const rawFolderVal = 'folderId' in body ? body.folderId : body.folder_id
+      const folderCheck = await resolveFolderIdForWorkspace(rawFolderVal, targetWorkspaceId)
+      if (!folderCheck.ok) {
+        res.status(folderCheck.status).json({ error: folderCheck.error })
+        return
+      }
+      targetFolderId = folderCheck.folderId
+    }
+
     const cleanName =
       typeof body.name === 'string' && body.name.trim().length > 0
         ? body.name.trim()
@@ -913,6 +1123,7 @@ async function handleUpsertDesign(req, res, forcedId) {
       version: 1,
       id: safeId,
       workspaceId: targetWorkspaceId,
+      folderId: targetFolderId,
       name: cleanName,
       createdAt,
       updatedAt,
@@ -924,6 +1135,7 @@ async function handleUpsertDesign(req, res, forcedId) {
     await upsertDesignRow(null, {
       id: safeId,
       workspaceId: targetWorkspaceId,
+      folderId: targetFolderId,
       name: cleanName.slice(0, 255),
       dataJson: JSON.stringify(record),
       createdAt: toDbDateTime(createdAt),
@@ -977,7 +1189,7 @@ app.post('/api/designs/restore', requireAuth, async (req, res) => {
 
         let existing = null
         const existingRow = await tx.get(
-          'SELECT id, workspace_id, name, data, created_at, updated_at FROM designs WHERE id = ? LIMIT 1',
+          'SELECT id, workspace_id, folder_id, name, data, created_at, updated_at FROM designs WHERE id = ? LIMIT 1',
           [safeId]
         )
         if (existingRow) {
@@ -1040,6 +1252,7 @@ app.post('/api/designs/restore', requireAuth, async (req, res) => {
           version: 1,
           id: safeId,
           workspaceId: targetWorkspaceId,
+          folderId: existing?.folderId ?? null,
           name: cleanName,
           createdAt,
           updatedAt,
@@ -1051,6 +1264,7 @@ app.post('/api/designs/restore', requireAuth, async (req, res) => {
         await upsertDesignRow(tx, {
           id: safeId,
           workspaceId: targetWorkspaceId,
+          folderId: existing?.folderId ?? null,
           name: cleanName.slice(0, 255),
           dataJson: JSON.stringify(record),
           createdAt: toDbDateTime(createdAt),
@@ -1102,6 +1316,59 @@ app.put('/api/designs/:id', requireAuth, (req, res) => {
     return
   }
   void handleUpsertDesign(req, res, safeId)
+})
+
+async function handleMoveDesignFolder(req, res) {
+  const safeId = sanitizeId(req.params.id)
+  if (!safeId || safeId !== req.params.id) {
+    res.status(400).json({ error: 'معرّف التصميم غير صالح.' })
+    return
+  }
+
+  try {
+    const existingRow = await dbGet(
+      'SELECT id, workspace_id, folder_id FROM designs WHERE id = ? LIMIT 1',
+      [safeId]
+    )
+    if (!existingRow) {
+      res.status(404).json({ error: 'التصميم غير موجود.' })
+      return
+    }
+
+    const targetWorkspaceId = existingRow.workspace_id
+    if (targetWorkspaceId) {
+      const access = await getAccessibleWorkspaceRow(req.user, targetWorkspaceId)
+      if (access.exists && !access.allowed) {
+        res.status(403).json({ error: 'ليس لديك صلاحية تعديل هذا التصميم.' })
+        return
+      }
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {}
+    const rawFolderVal = 'folderId' in body ? body.folderId : body.folder_id
+    const folderCheck = targetWorkspaceId
+      ? await resolveFolderIdForWorkspace(rawFolderVal ?? null, targetWorkspaceId)
+      : { ok: true, folderId: null }
+
+    if (!folderCheck.ok) {
+      res.status(folderCheck.status).json({ error: folderCheck.error })
+      return
+    }
+
+    await dbRun('UPDATE designs SET folder_id = ? WHERE id = ?', [folderCheck.folderId, safeId])
+    res.json({ ok: true, id: safeId, folderId: folderCheck.folderId })
+  } catch (err) {
+    console.error('Failed to move design to folder:', err)
+    res.status(500).json({ error: 'تعذر نقل التصميم إلى المجلد.' })
+  }
+}
+
+app.patch('/api/designs/:id/folder', requireAuth, (req, res) => {
+  void handleMoveDesignFolder(req, res)
+})
+
+app.put('/api/designs/:id/folder', requireAuth, (req, res) => {
+  void handleMoveDesignFolder(req, res)
 })
 
 app.delete('/api/designs/:id', requireAuth, async (req, res) => {

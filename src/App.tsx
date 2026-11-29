@@ -33,6 +33,7 @@ function WorkspaceApp() {
   useAutoSave()
 
   useEffect(() => {
+    void useDesignStore.getState().refreshFolders()
     void useDesignStore.getState().refreshSavedDesigns()
     void useDesignStore.getState().refreshCustomTemplates()
     void usePricingStore.getState().loadFromServer()
@@ -124,21 +125,20 @@ function WorkspaceApp() {
     }
   }, [quickSaveStatus])
 
-  // اختصارات لوحة المفاتيح (بما فيها Ctrl+S و Tab لوضع التركيز)
+  const closeAllModals = useCallback(() => {
+    setDesignsModalOpen(false)
+    setWorkshopReportOpen(false)
+    setPricingSettingsOpen(false)
+    setAiDesignOpen(false)
+    setEcommerceExportOpen(false)
+    setWorkspacesModalOpen(false)
+    setUsersModalOpen(false)
+    setContextMenuPos(null)
+  }, [])
+
+  // اختصارات لوحة المفاتيح (باستخدام e.code لدعم لوحة المفاتيح العربية والإنجليزية و Ctrl/Cmd)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey
-      const code = e.code
-      const key = e.key.toLowerCase()
-
-      if (mod && (code === 'KeyS' || key === 's')) {
-        e.preventDefault()
-        if (!designsModalOpen && !workshopReportOpen && !ecommerceExportOpen) {
-          void handleQuickSave()
-        }
-        return
-      }
-
       const target = e.target as HTMLElement | null
       const isInput =
         target &&
@@ -149,6 +149,10 @@ function WorkspaceApp() {
 
       if (isInput) return
 
+      const mod = e.ctrlKey || e.metaKey
+      const code = e.code
+      const key = e.key.toLowerCase()
+
       const hasOpenModal =
         designsModalOpen ||
         workshopReportOpen ||
@@ -157,6 +161,72 @@ function WorkspaceApp() {
         aiDesignOpen ||
         workspacesModalOpen ||
         usersModalOpen
+
+      // 1. حفظ سريع: Ctrl/Cmd + S
+      if (mod && !e.altKey && !e.shiftKey && code === 'KeyS') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!hasOpenModal) {
+          void handleQuickSave()
+        }
+        return
+      }
+
+      // 2. فتح التصاميم: Ctrl/Cmd + O
+      if (mod && !e.altKey && !e.shiftKey && code === 'KeyO') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeAllModals()
+        setFocusNameOnOpen(false)
+        setDesignsModalOpen(true)
+        return
+      }
+
+      // 3. تصميم جديد: Alt + N
+      if (e.altKey && !mod && !e.shiftKey && code === 'KeyN') {
+        e.preventDefault()
+        e.stopPropagation()
+        const state = useDesignStore.getState()
+        if (
+          state.hasUnsavedChanges &&
+          state.panels.length > 0 &&
+          !window.confirm(
+            'توجد تعديلات غير محفوظة في التصميم الحالي. هل تريد بدء تصميم جديد فارغ؟'
+          )
+        ) {
+          return
+        }
+        closeAllModals()
+        state.newEmptyDesign()
+        return
+      }
+
+      // 4. صورة للمتجر: Alt + E
+      if (e.altKey && !mod && !e.shiftKey && code === 'KeyE') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeAllModals()
+        setEcommerceExportOpen(true)
+        return
+      }
+
+      // 5. التسعير: Alt + P
+      if (e.altKey && !mod && !e.shiftKey && code === 'KeyP') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeAllModals()
+        setPricingSettingsOpen(true)
+        return
+      }
+
+      // 6. تقرير الورشة: Alt + W
+      if (e.altKey && !mod && !e.shiftKey && code === 'KeyW') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeAllModals()
+        setWorkshopReportOpen(true)
+        return
+      }
 
       // تحديد جميع الألواح في المشهد عبر Shift+A أو Ctrl/Cmd+A بدون تظليل نصوص الصفحة
       const isSelectAllCombo =
@@ -329,6 +399,7 @@ function WorkspaceApp() {
     deleteSelected,
     nudgeSelectedPanels,
     handleQuickSave,
+    closeAllModals,
     deleteGuide,
     selectGuide,
     selectPanel,

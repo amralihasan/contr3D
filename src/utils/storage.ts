@@ -6,6 +6,7 @@ import {
   type CornerCutoutPosition,
   type CornerRadius,
   type CustomTemplate,
+  type DesignFolder,
   type EdgeBanding,
   type FurniturePanel,
   type GuideLine,
@@ -731,8 +732,17 @@ function normalizeSummary(raw: unknown): SavedDesignSummary | null {
         ? obj.panels.length
         : 0
 
+  const folderId =
+    typeof obj.folderId === 'string' && obj.folderId.trim()
+      ? obj.folderId.trim()
+      : typeof obj.folder_id === 'string' && obj.folder_id.trim()
+        ? obj.folder_id.trim()
+        : null
+
   return {
     id: obj.id,
+    workspaceId: typeof obj.workspaceId === 'string' ? obj.workspaceId : undefined,
+    folderId,
     name: obj.name,
     createdAt,
     updatedAt,
@@ -754,9 +764,17 @@ function normalizeFullDesign(raw: unknown): SavedDesign | null {
     typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt) && obj.createdAt > 0
       ? obj.createdAt
       : updatedAt
+  const folderId =
+    typeof obj.folderId === 'string' && obj.folderId.trim()
+      ? obj.folderId.trim()
+      : typeof obj.folder_id === 'string' && obj.folder_id.trim()
+        ? obj.folder_id.trim()
+        : null
 
   return {
     id: obj.id,
+    workspaceId: typeof obj.workspaceId === 'string' ? obj.workspaceId : undefined,
+    folderId,
     name: obj.name,
     createdAt,
     updatedAt,
@@ -833,6 +851,7 @@ export async function saveDesignToServer(params: {
   thumbnail?: string
   asNew?: boolean
   workspaceId?: string | null
+  folderId?: string | null
 }): Promise<{ design: SavedDesign; summary: SavedDesignSummary }> {
   const isUpdate = Boolean(!params.asNew && params.id)
   const url = isUpdate
@@ -852,6 +871,7 @@ export async function saveDesignToServer(params: {
         guides: deepClone(params.guides),
         thumbnail: params.thumbnail,
         ...(workspaceId ? { workspaceId } : {}),
+        ...(params.folderId !== undefined ? { folderId: params.folderId } : {}),
       }),
     })
   } catch {
@@ -895,6 +915,135 @@ export async function deleteDesignFromServer(id: string): Promise<void> {
   if (!res.ok && res.status !== 404) {
     throw new Error(await parseApiErrorMessage(res, 'تعذر حذف التصميم من السيرفر.'))
   }
+}
+
+function normalizeFolder(raw: unknown): DesignFolder | null {
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.id !== 'string' || !obj.id || typeof obj.name !== 'string') return null
+  return {
+    id: obj.id,
+    name: obj.name,
+    workspaceId: typeof obj.workspaceId === 'string' ? obj.workspaceId : '',
+    createdAt:
+      typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt) ? obj.createdAt : 0,
+  }
+}
+
+export async function fetchFoldersFromServer(
+  workspaceId?: string | null
+): Promise<DesignFolder[]> {
+  let res: Response
+  try {
+    res = await fetch(appendWorkspaceQuery('/api/folders', workspaceId), {
+      headers: buildWorkspaceHeaders(),
+    })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر لجلب المجلدات.')
+  }
+  if (!res.ok) {
+    throw new Error(await parseApiErrorMessage(res, 'تعذر جلب قائمة المجلدات.'))
+  }
+  const data: unknown = await res.json()
+  const rawList =
+    data && typeof data === 'object' && 'folders' in data && Array.isArray((data as { folders: unknown }).folders)
+      ? (data as { folders: unknown[] }).folders
+      : []
+  const list: DesignFolder[] = []
+  for (const item of rawList) {
+    const f = normalizeFolder(item)
+    if (f) list.push(f)
+  }
+  return list
+}
+
+export async function createFolderOnServer(
+  name: string,
+  workspaceId?: string | null
+): Promise<{ folder: DesignFolder | null; folders: DesignFolder[] }> {
+  const wsId = workspaceId ?? getStoredActiveWorkspaceId()
+  let res: Response
+  try {
+    res = await fetch('/api/folders', {
+      method: 'POST',
+      headers: buildWorkspaceHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ name: name.trim(), ...(wsId ? { workspaceId: wsId } : {}) }),
+    })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر لإنشاء المجلد.')
+  }
+  if (!res.ok) {
+    throw new Error(await parseApiErrorMessage(res, 'تعذر إنشاء المجلد.'))
+  }
+  const data = (await res.json()) as { folder?: unknown; folders?: unknown[] }
+  const folders = Array.isArray(data.folders)
+    ? data.folders.map(normalizeFolder).filter((f): f is DesignFolder => Boolean(f))
+    : []
+  return { folder: normalizeFolder(data.folder), folders }
+}
+
+export async function renameFolderOnServer(
+  id: string,
+  name: string
+): Promise<{ folder: DesignFolder | null; folders: DesignFolder[] }> {
+  let res: Response
+  try {
+    res = await fetch(`/api/folders/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: buildWorkspaceHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ name: name.trim() }),
+    })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر لتعديل اسم المجلد.')
+  }
+  if (!res.ok) {
+    throw new Error(await parseApiErrorMessage(res, 'تعذر تعديل اسم المجلد.'))
+  }
+  const data = (await res.json()) as { folder?: unknown; folders?: unknown[] }
+  const folders = Array.isArray(data.folders)
+    ? data.folders.map(normalizeFolder).filter((f): f is DesignFolder => Boolean(f))
+    : []
+  return { folder: normalizeFolder(data.folder), folders }
+}
+
+export async function deleteFolderOnServer(id: string): Promise<DesignFolder[]> {
+  let res: Response
+  try {
+    res = await fetch(`/api/folders/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: buildWorkspaceHeaders(),
+    })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر لحذف المجلد.')
+  }
+  if (!res.ok) {
+    throw new Error(await parseApiErrorMessage(res, 'تعذر حذف المجلد.'))
+  }
+  const data = (await res.json()) as { folders?: unknown[] }
+  return Array.isArray(data.folders)
+    ? data.folders.map(normalizeFolder).filter((f): f is DesignFolder => Boolean(f))
+    : []
+}
+
+export async function moveDesignToFolderOnServer(
+  designId: string,
+  folderId: string | null
+): Promise<string | null> {
+  let res: Response
+  try {
+    res = await fetch(`/api/designs/${encodeURIComponent(designId)}/folder`, {
+      method: 'PATCH',
+      headers: buildWorkspaceHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ folderId }),
+    })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر لنقل التصميم.')
+  }
+  if (!res.ok) {
+    throw new Error(await parseApiErrorMessage(res, 'تعذر نقل التصميم إلى المجلد.'))
+  }
+  const data = (await res.json()) as { folderId?: unknown }
+  return typeof data.folderId === 'string' && data.folderId ? data.folderId : null
 }
 
 export async function downloadAllDesignsBackup(): Promise<void> {
