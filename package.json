@@ -9,6 +9,7 @@
     "start": "node server/index.js",
     "migrate:sqlite": "node server/migrate-files-to-sqlite.js",
     "migrate:mysql": "node server/migrate-files-to-sqlite.js",
+    "reset-password": "node server/reset-password.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
