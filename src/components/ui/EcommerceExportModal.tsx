@@ -1,5 +1,5 @@
-import { Camera, Download, Loader2, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertTriangle, Camera, Download, Loader2, RefreshCw, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { useDesignStore } from '../../store/useDesignStore'
 import {
   captureEcommerceStudio,
@@ -8,6 +8,7 @@ import {
   type EcommerceCaptureSnapshot,
 } from '../../utils/ecommerceExport'
 import { EcommerceDimensionLines } from '../canvas/EcommerceDimensionLines'
+import { BrandLogoControls } from './BrandLogoControls'
 import { DimensionPlacementControls } from './DimensionPlacementControls'
 
 interface EcommerceExportModalProps {
@@ -45,6 +46,9 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
   const [showInternalDimensions, setShowInternalDimensions] = useState(false)
   const [cameraAngle, setCameraAngle] = useState<EcommerceCameraAngle>('current')
   const [refreshSeq, setRefreshSeq] = useState(0)
+  const [downloading, setDownloading] = useState(false)
+  const [captureError, setCaptureError] = useState<string | null>(null)
+  const [renderError, setRenderError] = useState<string | null>(null)
   const [captured, setCaptured] = useState<{
     key: string
     snapshot: EcommerceCaptureSnapshot | null
@@ -54,6 +58,10 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
   const snapshot = panelsCount === 0 ? null : captured.snapshot
   const capturing = panelsCount > 0 && captured.key !== captureKey
 
+  const handleRenderError = useCallback((msg: string | null) => {
+    setRenderError(msg)
+  }, [])
+
   useEffect(() => {
     if (panelsCount === 0) return
     let cancelled = false
@@ -62,33 +70,64 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
       cameraAngle,
       width: 2000,
       height: 1200,
-    }).then((result) => {
-      if (!cancelled) {
-        setCaptured({ key: captureKey, snapshot: result })
-      }
     })
+      .then((result) => {
+        if (cancelled) return
+        if (!result || result.width <= 0 || result.height <= 0) {
+          const msg = 'تعذر التقاط مشهد التصميم ثلاثي الأبعاد. اضغط تحديث للمحاولة مرة أخرى.'
+          console.error(msg)
+          setCaptureError(msg)
+          setCaptured({ key: captureKey, snapshot: null })
+          return
+        }
+        setCaptureError(null)
+        setRenderError(null)
+        setCaptured({ key: captureKey, snapshot: result })
+      })
+      .catch((err) => {
+        if (cancelled) return
+        console.error('Ecommerce studio capture failed:', err)
+        setCaptureError(
+          err instanceof Error
+            ? err.message
+            : 'حدث خطأ أثناء تجهيز صورة المتجر من محرك الـ 3D.'
+        )
+        setCaptured({ key: captureKey, snapshot: null })
+      })
     return () => {
       cancelled = true
     }
   }, [panelsCount, whitePiece, cameraAngle, captureKey])
 
-  const handleDownload = () => {
-    if (!snapshot) return
-    const dataUrl = composeEcommerceProductPng(
-      snapshot,
-      showInternalDimensions,
-      dimensionPlacement
-    )
-    const link = document.createElement('a')
-    link.href = dataUrl
-    link.download = buildEcommerceFilename(currentDesignName)
-    link.style.display = 'none'
-    document.body.appendChild(link)
-    link.click()
-    setTimeout(() => {
-      document.body.removeChild(link)
-    }, 150)
+  const handleDownload = async () => {
+    if (!snapshot || downloading) return
+    setDownloading(true)
+    try {
+      const dataUrl = await composeEcommerceProductPng(
+        snapshot,
+        showInternalDimensions,
+        dimensionPlacement
+      )
+      const link = document.createElement('a')
+      link.href = dataUrl
+      link.download = buildEcommerceFilename(currentDesignName)
+      link.style.display = 'none'
+      document.body.appendChild(link)
+      link.click()
+      setTimeout(() => {
+        document.body.removeChild(link)
+      }, 150)
+    } catch (err) {
+      console.error('Failed to export ecommerce PNG:', err)
+      setRenderError(
+        err instanceof Error ? err.message : 'تعذر تصدير الصورة النهائية، حاول مرة أخرى.'
+      )
+    } finally {
+      setDownloading(false)
+    }
   }
+
+  const displayedError = captureError || renderError
 
   return (
     <div
@@ -136,7 +175,46 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
                   snapshot={snapshot}
                   showInternalDimensions={showInternalDimensions}
                   dimensionPlacement={dimensionPlacement}
+                  onRenderError={handleRenderError}
                 />
+                {!capturing && displayedError && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-6 text-center">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-500/20 text-rose-400">
+                      <AlertTriangle className="h-6 w-6" />
+                    </div>
+                    <div className="max-w-md space-y-1">
+                      <div className="text-sm font-extrabold text-white">
+                        تعذر عرض معاينة صورة المتجر
+                      </div>
+                      <p className="text-xs text-rose-200">{displayedError}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCaptureError(null)
+                        setRenderError(null)
+                        setRefreshSeq((n) => n + 1)
+                      }}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>إعادة المحاولة</span>
+                    </button>
+                  </div>
+                )}
+                {!capturing && !displayedError && !snapshot && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/80 p-6 text-center text-xs text-slate-300">
+                    <span>لم يتم التقاط صورة المعاينة بعد.</span>
+                    <button
+                      type="button"
+                      onClick={() => setRefreshSeq((n) => n + 1)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-slate-100 hover:bg-slate-700"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>تحديث المعاينة</span>
+                    </button>
+                  </div>
+                )}
                 {capturing && (
                   <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-950/35 text-xs font-bold text-white backdrop-blur-[1px]">
                     <Loader2 className="h-5 w-5 animate-spin text-amber-400" />
@@ -204,7 +282,11 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
                     <span>الاسم المقترح: {buildEcommerceFilename(currentDesignName)}</span>
                     <button
                       type="button"
-                      onClick={() => setRefreshSeq((n) => n + 1)}
+                      onClick={() => {
+                        setCaptureError(null)
+                        setRenderError(null)
+                        setRefreshSeq((n) => n + 1)
+                      }}
                       disabled={capturing}
                       className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
                     >
@@ -226,6 +308,9 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
                     />
                   </div>
                 </div>
+
+                {/* شعار العلامة التجارية (Logo Watermark) */}
+                <BrandLogoControls />
               </div>
             </div>
           )}
@@ -242,12 +327,16 @@ function EcommerceExportModalContent({ onClose }: { onClose: () => void }) {
           </button>
           <button
             type="button"
-            disabled={!snapshot || capturing}
-            onClick={handleDownload}
+            disabled={!snapshot || capturing || downloading}
+            onClick={() => void handleDownload()}
             className="flex h-11 items-center gap-2 rounded-2xl bg-indigo-500 px-5 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-400 active:scale-[0.98] disabled:opacity-50 sm:text-sm"
           >
-            <Download className="h-4 w-4" />
-            <span>تنزيل صورة المتجر (PNG)</span>
+            {downloading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span>{downloading ? 'جاري التجهيز...' : 'تنزيل صورة المتجر (PNG)'}</span>
           </button>
         </div>
       </div>

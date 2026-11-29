@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import { useBrandLogoStore } from '../store/useBrandLogoStore'
 import { isLegOrBaseRole, type FurniturePanel } from '../types/furniture'
 import { computeOverallDimensions } from './dimensions'
+import { drawBrandLogoWatermark, loadWatermarkImage } from './logoWatermark'
 import { getPanelWorldBox, roundTo } from './snapping'
 
 interface Point2D {
@@ -199,12 +201,12 @@ function chooseOutwardNormal(
 /**
  * يولّد صورة رسم هندسي عالية الدقة (2x) باللونين الأبيض والأسود مع إسقاط 3D→2D للمقاسات والأسهم.
  */
-export function exportSketchWithDimensions(
+export async function exportSketchWithDimensions(
   webglCanvas: HTMLCanvasElement,
   camera: THREE.Camera,
   panels: FurniturePanel[],
   designName: string
-): string {
+): Promise<string> {
   const baseW = webglCanvas.clientWidth || webglCanvas.width || 1280
   const baseH = webglCanvas.clientHeight || webglCanvas.height || 720
   const outW = Math.min(3840, Math.round(baseW * 2))
@@ -408,6 +410,20 @@ export function exportSketchWithDimensions(
     : `عدد القطع: ${panels.length}  |  الوحدة: سم`
   ctx.fillText(summaryText, framePad + 14 * scale, barY + barH / 2)
   ctx.restore()
+
+  try {
+    const logoConfig = useBrandLogoStore.getState().config
+    if (logoConfig.enabled && logoConfig.logoDataUrl) {
+      const logoImg = await loadWatermarkImage(logoConfig.logoDataUrl)
+      if (logoImg) {
+        drawBrandLogoWatermark(ctx, outW, outH, logoImg, logoConfig, {
+          bottomInsetPx: framePad + barH,
+        })
+      }
+    }
+  } catch (logoErr) {
+    console.warn('Skipped invalid logo watermark during sketch PNG export:', logoErr)
+  }
 
   return outCanvas.toDataURL('image/png', 1.0)
 }

@@ -56,8 +56,8 @@ export function WorkspaceGrid() {
   const isEcommerceWhite = renderMode === 'ecommerce_white'
   const isCleanExport = exportMode === 'clean' || exportMode === 'three_angles'
   const isTransparentExport = exportMode === 'transparent'
-  const showSolidFloor = !isTransparentExport && !isSketch && !isEcommerce
-  const showGrid = !exportMode && !isSketch
+  const showSolidFloor = !isTransparentExport && !isSketch
+  const showGrid = !isSketch && !isCleanExport && !isTransparentExport
 
   return (
     <>
@@ -65,10 +65,12 @@ export function WorkspaceGrid() {
       {!isTransparentExport && (
         <color
           attach="background"
-          args={[isSketch || isEcommerce ? '#ffffff' : isCleanExport ? '#f1f5f9' : '#0f172a']}
+          args={[isSketch ? '#ffffff' : isCleanExport ? '#f1f5f9' : '#0f172a']}
         />
       )}
-      {!exportMode && !isSketch && <fog attach="fog" args={['#0f172a', 420, 880]} />}
+      {!isSketch && !isCleanExport && !isTransparentExport && (
+        <fog attach="fog" args={['#0f172a', 420, 880]} />
+      )}
 
       <ambientLight
         intensity={
@@ -157,19 +159,18 @@ export function WorkspaceGrid() {
         </mesh>
       )}
 
-      {/* ظل خفيف فقط عند التصدير الشفاف أو استوديو المتجر الأبيض بدون خلفية رمادية */}
-      {(isTransparentExport || isEcommerce) && (
-        <mesh
-          name="workspace-shadow-floor"
-          rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, -0.02, 0]}
-          receiveShadow
-          raycast={noopRaycast}
-        >
-          <planeGeometry args={[1800, 1800]} />
-          <shadowMaterial transparent opacity={isEcommerce ? 0.11 : 0.24} />
-        </mesh>
-      )}
+      {/* ظل خفيف فقط عند التصدير الشفاف أو أثناء التقاط استوديو المتجر */}
+      <mesh
+        name="workspace-shadow-floor"
+        visible={isTransparentExport}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.02, 0]}
+        receiveShadow
+        raycast={noopRaycast}
+      >
+        <planeGeometry args={[1800, 1800]} />
+        <shadowMaterial transparent opacity={isEcommerce ? 0.11 : 0.24} />
+      </mesh>
 
       {/* شبكة قياس ثابتة فوق الأرضية بدون تلاشي مفاجئ أو Z-Fighting */}
       {showGrid && <StaticFloorGrid />}

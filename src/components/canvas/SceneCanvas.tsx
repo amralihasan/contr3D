@@ -69,6 +69,7 @@ function ExportCaptureController() {
   const { gl, scene, camera, get } = useThree()
   const exportRequestTick = useDesignStore((s) => s.exportRequestTick)
   const finishExportImage = useDesignStore((s) => s.finishExportImage)
+  const ecommerceCaptureLockRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     registerThumbnailCapturer(() => {
@@ -96,187 +97,222 @@ function ExportCaptureController() {
       return out.toDataURL('image/jpeg', 0.78)
     })
 
-    registerEcommerceCapturer(async (options) => {
-      const state = useDesignStore.getState()
-      const visiblePanels = state.interfacesHidden
-        ? state.panels.filter((p) => !isInterfaceRole(p.role))
-        : state.panels
+    registerEcommerceCapturer((options) => {
+      const runCapture = async () => {
+        const state = useDesignStore.getState()
+        const visiblePanels = state.interfacesHidden
+          ? state.panels.filter((p) => !isInterfaceRole(p.role))
+          : state.panels
 
-      const overall = computeOverallDimensions(visiblePanels)
-      if (!overall) return null
-
-      const outW = options.width ?? 2000
-      const outH = options.height ?? 1200
-
-      const prevIsExporting = state.isExporting
-      const prevExportMode = state.exportMode
-      const prevRenderMode = state.renderMode
-
-      useDesignStore.setState({
-        isExporting: true,
-        exportMode: 'ecommerce',
-        renderMode: options.whitePiece ? 'ecommerce_white' : 'normal',
-      })
-
-      await nextAnimationFrame()
-      await nextAnimationFrame()
-      await sleep(24)
-      await nextAnimationFrame()
-
-      const controls = get().controls as {
-        target?: THREE.Vector3
-        update?: () => void
-      } | null
-
-      const perspCam = camera as THREE.PerspectiveCamera
-      const prevSize = gl.getSize(new THREE.Vector2())
-      const prevDpr = gl.getPixelRatio()
-      const prevBg = scene.background
-      const prevFog = scene.fog
-      const prevClearColor = gl.getClearColor(new THREE.Color())
-      const prevClearAlpha = gl.getClearAlpha()
-      const prevCamPos = camera.position.clone()
-      const prevCamQuat = camera.quaternion.clone()
-      const prevCamAspect = perspCam.aspect
-      const prevTarget = controls?.target
-        ? controls.target.clone()
-        : new THREE.Vector3(0, 40, 0)
-
-      const visibilityRestores: { obj: THREE.Object3D; prevVisible: boolean }[] = []
-      const hiddenNames = new Set([
-        'workspace-grid-group',
-        'workspace-solid-floor',
-        'workspace-guides-group',
-        'workspace-human-group',
-        'workspace-dimensions-group',
-      ])
-
-      try {
-        // إخفاء الشبكة والأرضية الداكنة وأدوات المساعدة مباشرة على شجرة Three.js لحظة الالتقاط
-        scene.traverse((obj) => {
-          if (hiddenNames.has(obj.name) || obj instanceof THREE.GridHelper) {
-            visibilityRestores.push({ obj, prevVisible: obj.visible })
-            obj.visible = false
-          }
-        })
-
-        const target = new THREE.Vector3(
-          (overall.minX + overall.maxX) / 2,
-          (overall.minY + overall.maxY) / 2,
-          (overall.minZ + overall.maxZ) / 2
-        )
-
-        let dir: THREE.Vector3
-        if (options.cameraAngle === 'current') {
-          dir = prevCamPos.clone().sub(prevTarget)
-          if (dir.lengthSq() < 1) {
-            const fallback = CAMERA_PRESETS.perspective
-            dir = new THREE.Vector3(...fallback.position).sub(
-              new THREE.Vector3(...fallback.target)
-            )
-          }
-        } else {
-          const presetCfg = CAMERA_PRESETS[options.cameraAngle]
-          dir = new THREE.Vector3(...presetCfg.position).sub(
-            new THREE.Vector3(...presetCfg.target)
-          )
-        }
-        dir.normalize()
-
-        const worldUp =
-          Math.abs(dir.y) > 0.99 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0)
-        const camRight = new THREE.Vector3().crossVectors(worldUp, dir).normalize()
-        const camUp = new THREE.Vector3().crossVectors(dir, camRight).normalize()
-
-        const corners = [
-          new THREE.Vector3(overall.minX, overall.minY, overall.minZ),
-          new THREE.Vector3(overall.maxX, overall.minY, overall.minZ),
-          new THREE.Vector3(overall.minX, overall.maxY, overall.minZ),
-          new THREE.Vector3(overall.maxX, overall.maxY, overall.minZ),
-          new THREE.Vector3(overall.minX, overall.minY, overall.maxZ),
-          new THREE.Vector3(overall.maxX, overall.minY, overall.maxZ),
-          new THREE.Vector3(overall.minX, overall.maxY, overall.maxZ),
-          new THREE.Vector3(overall.maxX, overall.maxY, overall.maxZ),
-        ]
-
-        let maxHalfX = 1
-        let maxHalfY = 1
-        let maxHalfZ = 1
-        for (const corner of corners) {
-          const offset = corner.sub(target)
-          maxHalfX = Math.max(maxHalfX, Math.abs(offset.dot(camRight)))
-          maxHalfY = Math.max(maxHalfY, Math.abs(offset.dot(camUp)))
-          maxHalfZ = Math.max(maxHalfZ, Math.abs(offset.dot(dir)))
+        const overall = computeOverallDimensions(visiblePanels)
+        if (!overall) {
+          throw new Error('لا توجد قطع مرئية في المشهد لتوليد صورة المقاسات.')
         }
 
-        const aspect = outW / outH
-        const fovRad = THREE.MathUtils.degToRad(perspCam.fov || 42)
-        const tanHalfFov = Math.tan(fovRad / 2)
-        const distY = maxHalfY / (0.58 * tanHalfFov)
-        const distX = maxHalfX / (0.6 * tanHalfFov * aspect)
-        const dist = Math.max(60, Math.max(distX, distY) + maxHalfZ * 0.6)
+        const outW = Math.max(1, Math.round(options.width ?? 2000))
+        const outH = Math.max(1, Math.round(options.height ?? 1200))
 
-        camera.position.copy(target).addScaledVector(dir, dist)
-        camera.lookAt(target)
-        perspCam.aspect = aspect
-        perspCam.updateProjectionMatrix()
-        camera.updateMatrixWorld()
-
-        scene.background = new THREE.Color('#ffffff')
-        scene.fog = null
-        gl.setClearColor('#ffffff', 1)
-        gl.setPixelRatio(1)
-        gl.setSize(outW, outH, false)
-        gl.clear(true, true, true)
-        gl.render(scene, camera)
-
-        const baseCanvas = document.createElement('canvas')
-        baseCanvas.width = outW
-        baseCanvas.height = outH
-        const baseCtx = baseCanvas.getContext('2d')
-        if (!baseCtx) return null
-        baseCtx.fillStyle = '#ffffff'
-        baseCtx.fillRect(0, 0, outW, outH)
-        baseCtx.drawImage(gl.domElement, 0, 0, outW, outH)
-
-        const cameraSnapshot = perspCam.clone()
-        cameraSnapshot.aspect = aspect
-        cameraSnapshot.updateProjectionMatrix()
-        cameraSnapshot.updateMatrixWorld()
-
-        return {
-          baseCanvas,
-          camera: cameraSnapshot,
-          panels: visiblePanels,
-          width: outW,
-          height: outH,
+        const webglCtx = gl.getContext()
+        if (webglCtx && webglCtx.isContextLost()) {
+          throw new Error('توقف سياق الرسوميات ثلاثية الأبعاد (WebGL Context Lost). أعد تحميل الصفحة.')
         }
-      } finally {
-        for (const entry of visibilityRestores) {
-          entry.obj.visible = entry.prevVisible
-        }
-        gl.setPixelRatio(prevDpr)
-        gl.setSize(prevSize.x, prevSize.y, false)
-        scene.background = prevBg
-        scene.fog = prevFog
-        gl.setClearColor(prevClearColor, prevClearAlpha)
-        camera.position.copy(prevCamPos)
-        camera.quaternion.copy(prevCamQuat)
-        perspCam.aspect = prevCamAspect
-        perspCam.updateProjectionMatrix()
-        if (controls?.target) {
-          controls.target.copy(prevTarget)
-          controls.update?.()
-        }
-        camera.updateMatrixWorld()
-        gl.render(scene, camera)
 
         useDesignStore.setState({
-          isExporting: prevIsExporting,
-          exportMode: prevExportMode,
-          renderMode: prevRenderMode,
+          isExporting: true,
+          exportMode: 'ecommerce',
+          renderMode: options.whitePiece ? 'ecommerce_white' : 'normal',
         })
+
+        try {
+          await nextAnimationFrame()
+          await nextAnimationFrame()
+          if (options.whitePiece) {
+            await sleep(24)
+            await nextAnimationFrame()
+          }
+
+          const controls = get().controls as {
+            target?: THREE.Vector3
+            update?: () => void
+          } | null
+
+          const perspCam = camera as THREE.PerspectiveCamera
+          const prevSize = gl.getSize(new THREE.Vector2())
+          const prevDpr = gl.getPixelRatio()
+          const prevBg = scene.background
+          const prevFog = scene.fog
+          const prevClearColor = gl.getClearColor(new THREE.Color())
+          const prevClearAlpha = gl.getClearAlpha()
+          const prevCamPos = camera.position.clone()
+          const prevCamQuat = camera.quaternion.clone()
+          const prevCamAspect = perspCam.aspect
+          const prevCamFar = perspCam.far
+          const prevTarget = controls?.target
+            ? controls.target.clone()
+            : new THREE.Vector3(0, 40, 0)
+
+          const visibilityRestores: { obj: THREE.Object3D; prevVisible: boolean }[] = []
+          const hiddenNames = new Set([
+            'workspace-grid-group',
+            'workspace-solid-floor',
+            'workspace-guides-group',
+            'workspace-human-group',
+            'workspace-dimensions-group',
+          ])
+
+          try {
+            // إخفاء الشبكة والأرضية الداكنة وإظهار أرضية الظل مؤقتاً لحظة الالتقاط فقط
+            scene.traverse((obj) => {
+              if (obj.name === 'workspace-shadow-floor') {
+                visibilityRestores.push({ obj, prevVisible: obj.visible })
+                obj.visible = true
+              } else if (hiddenNames.has(obj.name) || obj instanceof THREE.GridHelper) {
+                visibilityRestores.push({ obj, prevVisible: obj.visible })
+                obj.visible = false
+              }
+            })
+
+            const target = new THREE.Vector3(
+              (overall.minX + overall.maxX) / 2,
+              (overall.minY + overall.maxY) / 2,
+              (overall.minZ + overall.maxZ) / 2
+            )
+
+            let dir: THREE.Vector3
+            if (options.cameraAngle === 'current') {
+              dir = prevCamPos.clone().sub(prevTarget)
+              if (dir.lengthSq() < 1) {
+                const fallback = CAMERA_PRESETS.perspective
+                dir = new THREE.Vector3(...fallback.position).sub(
+                  new THREE.Vector3(...fallback.target)
+                )
+              }
+            } else {
+              const presetCfg = CAMERA_PRESETS[options.cameraAngle]
+              dir = new THREE.Vector3(...presetCfg.position).sub(
+                new THREE.Vector3(...presetCfg.target)
+              )
+            }
+            dir.normalize()
+
+            const worldUp =
+              Math.abs(dir.y) > 0.99 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0)
+            const camRight = new THREE.Vector3().crossVectors(worldUp, dir).normalize()
+            const camUp = new THREE.Vector3().crossVectors(dir, camRight).normalize()
+
+            const corners = [
+              new THREE.Vector3(overall.minX, overall.minY, overall.minZ),
+              new THREE.Vector3(overall.maxX, overall.minY, overall.minZ),
+              new THREE.Vector3(overall.minX, overall.maxY, overall.minZ),
+              new THREE.Vector3(overall.maxX, overall.maxY, overall.minZ),
+              new THREE.Vector3(overall.minX, overall.minY, overall.maxZ),
+              new THREE.Vector3(overall.maxX, overall.minY, overall.maxZ),
+              new THREE.Vector3(overall.minX, overall.maxY, overall.maxZ),
+              new THREE.Vector3(overall.maxX, overall.maxY, overall.maxZ),
+            ]
+
+            let maxHalfX = 1
+            let maxHalfY = 1
+            let maxHalfZ = 1
+            for (const corner of corners) {
+              const offset = corner.sub(target)
+              maxHalfX = Math.max(maxHalfX, Math.abs(offset.dot(camRight)))
+              maxHalfY = Math.max(maxHalfY, Math.abs(offset.dot(camUp)))
+              maxHalfZ = Math.max(maxHalfZ, Math.abs(offset.dot(dir)))
+            }
+
+            const aspect = outW / outH
+            const fovRad = THREE.MathUtils.degToRad(perspCam.fov || 42)
+            const tanHalfFov = Math.tan(fovRad / 2)
+            const distY = maxHalfY / (0.58 * tanHalfFov)
+            const distX = maxHalfX / (0.6 * tanHalfFov * aspect)
+            const dist = Math.max(60, Math.max(distX, distY) + maxHalfZ * 0.6)
+
+            camera.position.copy(target).addScaledVector(dir, dist)
+            camera.lookAt(target)
+            perspCam.aspect = aspect
+            perspCam.far = Math.max(2500, dist + maxHalfZ * 2 + 500)
+            perspCam.updateProjectionMatrix()
+            camera.updateMatrixWorld()
+            scene.updateMatrixWorld(true)
+
+            scene.background = new THREE.Color('#ffffff')
+            scene.fog = null
+            gl.setClearColor('#ffffff', 1)
+            gl.setPixelRatio(1)
+            gl.setSize(outW, outH, false)
+            gl.setScissorTest(false)
+            gl.setViewport(0, 0, outW, outH)
+            gl.clear(true, true, true)
+            gl.render(scene, camera)
+
+            if (gl.domElement.width <= 0 || gl.domElement.height <= 0) {
+              throw new Error('أبعاد لوحة العرض ثلاثية الأبعاد تساوي صفر، تعذر الالتقاط.')
+            }
+
+            const baseCanvas = document.createElement('canvas')
+            baseCanvas.width = outW
+            baseCanvas.height = outH
+            const baseCtx = baseCanvas.getContext('2d')
+            if (!baseCtx) {
+              throw new Error('تعذر تهيئة سياق الرسم ثنائي الأبعاد (Canvas 2D).')
+            }
+            baseCtx.fillStyle = '#ffffff'
+            baseCtx.fillRect(0, 0, outW, outH)
+            baseCtx.drawImage(gl.domElement, 0, 0, outW, outH)
+
+            const cameraSnapshot = perspCam.clone()
+            cameraSnapshot.aspect = aspect
+            cameraSnapshot.far = perspCam.far
+            cameraSnapshot.updateProjectionMatrix()
+            cameraSnapshot.updateMatrixWorld()
+
+            return {
+              baseCanvas,
+              camera: cameraSnapshot,
+              panels: visiblePanels,
+              width: outW,
+              height: outH,
+            }
+          } finally {
+            for (const entry of visibilityRestores) {
+              entry.obj.visible = entry.prevVisible
+            }
+            if (prevSize.x > 0 && prevSize.y > 0) {
+              gl.setPixelRatio(prevDpr)
+              gl.setSize(prevSize.x, prevSize.y, false)
+              gl.setViewport(0, 0, prevSize.x, prevSize.y)
+            }
+            scene.background = prevBg
+            scene.fog = prevFog
+            gl.setClearColor(prevClearColor, prevClearAlpha)
+            camera.position.copy(prevCamPos)
+            camera.quaternion.copy(prevCamQuat)
+            perspCam.aspect = prevCamAspect
+            perspCam.far = prevCamFar
+            perspCam.updateProjectionMatrix()
+            if (controls?.target) {
+              controls.target.copy(prevTarget)
+              controls.update?.()
+            }
+            camera.updateMatrixWorld()
+            gl.render(scene, camera)
+          }
+        } finally {
+          useDesignStore.setState({
+            isExporting: false,
+            exportMode: null,
+            renderMode: 'normal',
+          })
+        }
       }
+
+      const nextPromise = ecommerceCaptureLockRef.current.then(runCapture, runCapture)
+      ecommerceCaptureLockRef.current = nextPromise.then(
+        () => undefined,
+        () => undefined
+      )
+      return nextPromise
     })
 
     return () => {
@@ -367,7 +403,7 @@ function ExportCaptureController() {
               ? state.panels.filter((p) => !isInterfaceRole(p.role))
               : state.panels
 
-            const sketchUrl = exportSketchWithDimensions(
+            const sketchUrl = await exportSketchWithDimensions(
               gl.domElement,
               camera,
               visibleForSketch,

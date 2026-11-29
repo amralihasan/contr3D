@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { useBrandLogoStore, type BrandLogoConfig } from '../store/useBrandLogoStore'
 import {
   isLegOrBaseRole,
   type CameraPreset,
@@ -6,6 +7,7 @@ import {
   type FurniturePanel,
 } from '../types/furniture'
 import { computeOverallDimensions } from './dimensions'
+import { drawBrandLogoWatermark, loadWatermarkImage } from './logoWatermark'
 import { getPanelWorldBox, roundTo } from './snapping'
 
 export const DEFAULT_DIMENSION_PLACEMENT: DimensionPlacement = {
@@ -44,7 +46,9 @@ export function registerEcommerceCapturer(capturer: EcommerceCapturer | null): v
 export async function captureEcommerceStudio(
   options: EcommerceCaptureOptions
 ): Promise<EcommerceCaptureSnapshot | null> {
-  if (!activeEcommerceCapturer) return null
+  if (!activeEcommerceCapturer) {
+    throw new Error('محرك العرض ثلاثي الأبعاد غير جاهز بعد، يرجى الضغط على "تحديث".')
+  }
   return activeEcommerceCapturer(options)
 }
 
@@ -262,6 +266,16 @@ export function drawEcommerceDimensionsOnCanvas(
   placement: DimensionPlacement = DEFAULT_DIMENSION_PLACEMENT
 ): void {
   const { baseCanvas, camera, panels, width: outW, height: outH } = snapshot
+  if (
+    !Number.isFinite(outW) ||
+    !Number.isFinite(outH) ||
+    outW <= 0 ||
+    outH <= 0 ||
+    baseCanvas.width <= 0 ||
+    baseCanvas.height <= 0
+  ) {
+    throw new Error('أبعاد لقطة المعاينة غير صالحة (0×0).')
+  }
   const scale = Math.min(2.2, Math.max(1.1, outW / 1200))
 
   // 1. خلفية بيضاء نقية + صورة المنتَج ثلاثي الأبعاد
@@ -599,19 +613,38 @@ export function drawEcommerceDimensionsOnCanvas(
   }
 }
 
-export function composeEcommerceProductPng(
+export async function composeEcommerceProductPng(
   snapshot: EcommerceCaptureSnapshot,
   showInternalDimensions: boolean,
-  placement: DimensionPlacement = DEFAULT_DIMENSION_PLACEMENT
-): string {
+  placement: DimensionPlacement = DEFAULT_DIMENSION_PLACEMENT,
+  logoConfig: BrandLogoConfig = useBrandLogoStore.getState().config
+): Promise<string> {
+  if (snapshot.width <= 0 || snapshot.height <= 0) {
+    throw new Error('أبعاد صورة التصدير غير صالحة.')
+  }
+
   const outCanvas = document.createElement('canvas')
   outCanvas.width = snapshot.width
   outCanvas.height = snapshot.height
   const ctx = outCanvas.getContext('2d')
   if (!ctx) {
-    return snapshot.baseCanvas.toDataURL('image/png', 1.0)
+    throw new Error('تعذر إنشاء لوحة الرسم لتصدير الصورة.')
   }
 
+  // رسم مشهد الـ 3D وخطوط المقاسات أولاً
   drawEcommerceDimensionsOnCanvas(ctx, snapshot, showInternalDimensions, placement)
+
+  // عزل رسم اللوجو داخل try / catch مستقل بعد رسم التصميم والمقاسات
+  if (logoConfig.enabled && logoConfig.logoDataUrl) {
+    try {
+      const logoImg = await loadWatermarkImage(logoConfig.logoDataUrl)
+      if (logoImg) {
+        drawBrandLogoWatermark(ctx, snapshot.width, snapshot.height, logoImg, logoConfig)
+      }
+    } catch (logoErr) {
+      console.warn('Skipped invalid logo watermark during ecommerce PNG export:', logoErr)
+    }
+  }
+
   return outCanvas.toDataURL('image/png', 1.0)
 }

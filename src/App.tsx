@@ -24,6 +24,7 @@ import { TopToolbar } from './components/ui/TopToolbar'
 import { WorkshopReportModal } from './components/ui/WorkshopReportModal'
 import { useAutoSave } from './hooks/useAutoSave'
 import { useAuthStore } from './store/useAuthStore'
+import { useBrandLogoStore } from './store/useBrandLogoStore'
 import { useDesignStore } from './store/useDesignStore'
 import { usePricingStore } from './store/usePricingStore'
 import { AUTH_EXPIRED_EVENT } from './utils/workspaceSession'
@@ -35,6 +36,7 @@ function WorkspaceApp() {
     void useDesignStore.getState().refreshSavedDesigns()
     void useDesignStore.getState().refreshCustomTemplates()
     void usePricingStore.getState().loadFromServer()
+    void useBrandLogoStore.getState().loadFromServer()
   }, [])
   const [designsModalOpen, setDesignsModalOpen] = useState(false)
   const [focusNameOnOpen, setFocusNameOnOpen] = useState(false)
