@@ -12,11 +12,12 @@ import {
   Loader2,
   RefreshCw,
   Save,
+  Search,
   Trash2,
   Upload,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useDesignStore } from '../../store/useDesignStore'
 import type { SavedDesignSummary } from '../../types/furniture'
 import {
@@ -71,8 +72,17 @@ function DesignsModalContent({
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [downloadingBackup, setDownloadingBackup] = useState(false)
   const [previewDesign, setPreviewDesign] = useState<SavedDesignSummary | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const nameInputRef = useRef<HTMLInputElement | null>(null)
+
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const filteredDesigns = useMemo(() => {
+    if (!normalizedSearch) return savedDesigns
+    return savedDesigns.filter((design) =>
+      design.name.trim().toLowerCase().includes(normalizedSearch)
+    )
+  }, [savedDesigns, normalizedSearch])
 
   useEffect(() => {
     void refreshSavedDesigns()
@@ -383,19 +393,47 @@ function DesignsModalContent({
 
         {/* جدول المشاريع المحفوظة على السيرفر */}
         <div className="custom-scrollbar flex-1 overflow-y-auto p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="text-xs font-bold text-slate-400">
-              التصاميم المحفوظة على السيرفر ({savedDesigns.length})
+              {normalizedSearch
+                ? `التصاميم المحفوظة على السيرفر (${filteredDesigns.length} من ${savedDesigns.length})`
+                : `التصاميم المحفوظة على السيرفر (${savedDesigns.length})`}
             </div>
-            <button
-              type="button"
-              disabled={designsLoading}
-              onClick={() => void refreshSavedDesigns()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 text-[11px] font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${designsLoading ? 'animate-spin' : ''}`} />
-              <span>تحديث القائمة</span>
-            </button>
+
+            <div className="flex w-full flex-1 items-center gap-2 sm:w-auto sm:max-w-md sm:justify-end">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ابحث باسم التصميم أو الكود..."
+                  aria-label="ابحث باسم التصميم أو الكود"
+                  className="h-10 w-full rounded-xl border border-slate-700/90 bg-slate-950/90 pr-9 pl-9 text-xs text-slate-100 placeholder-slate-500 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                />
+                {searchQuery.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute top-1/2 left-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                    title="مسح البحث"
+                    aria-label="مسح البحث"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={designsLoading}
+                onClick={() => void refreshSavedDesigns()}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 text-[11px] font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${designsLoading ? 'animate-spin' : ''}`} />
+                <span>تحديث القائمة</span>
+              </button>
+            </div>
           </div>
 
           {designsLoading && savedDesigns.length === 0 ? (
@@ -430,13 +468,33 @@ function DesignsModalContent({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/75">
-                  {savedDesigns.map((design) => {
-                    const isCurrent = design.id === currentDesignId
-                    const isConfirmingDelete = confirmDeleteId === design.id
-                    const isOpeningThis = openingId === design.id
-                    const createdTs = design.createdAt || design.updatedAt
+                  {filteredDesigns.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-10 text-center">
+                        <div className="flex flex-col items-center justify-center gap-2.5 text-xs text-slate-400">
+                          <Search className="h-6 w-6 text-slate-600" />
+                          <span className="font-semibold text-slate-300">
+                            لا توجد تصاميم مطابقة لبحثك
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/25"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            <span>إلغاء البحث</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDesigns.map((design) => {
+                      const isCurrent = design.id === currentDesignId
+                      const isConfirmingDelete = confirmDeleteId === design.id
+                      const isOpeningThis = openingId === design.id
+                      const createdTs = design.createdAt || design.updatedAt
 
-                    return (
+                      return (
                       <tr
                         key={design.id}
                         className={`transition-colors ${
@@ -556,8 +614,9 @@ function DesignsModalContent({
                           </div>
                         </td>
                       </tr>
-                    )
-                  })}
+                      )
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
