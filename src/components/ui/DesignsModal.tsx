@@ -3,6 +3,7 @@ import {
   Archive,
   Box,
   Check,
+  ChevronLeft,
   CopyPlus,
   Download,
   Edit3,
@@ -122,6 +123,18 @@ function DesignsModalContent({
     }
     return list
   }, [savedDesigns, activeFolderFilter, normalizedSearch])
+
+  const activeFolderLabel = useMemo(() => {
+    if (activeFolderFilter === 'all') return 'كل التصاميم'
+    if (activeFolderFilter === 'unfiled') return 'بدون مجلد'
+    return folders.find((f) => f.id === activeFolderFilter)?.name ?? 'المجلد'
+  }, [activeFolderFilter, folders])
+
+  const activeFolderTotalCount = useMemo(() => {
+    if (activeFolderFilter === 'all') return savedDesigns.length
+    if (activeFolderFilter === 'unfiled') return folderCounts.unfiled
+    return folderCounts.counts.get(activeFolderFilter) ?? 0
+  }, [activeFolderFilter, savedDesigns.length, folderCounts])
 
   useEffect(() => {
     void refreshFolders()
@@ -272,11 +285,11 @@ function DesignsModalContent({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-2.5 backdrop-blur-sm sm:p-4"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div className="flex h-[90dvh] max-h-[860px] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl">
         {/* الرأس */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <FolderOpen className="h-5 w-5 text-amber-400" />
@@ -305,7 +318,7 @@ function DesignsModalContent({
         </div>
 
         {/* نموذج الحفظ والتصدير/الاستيراد */}
-        <div className="border-b border-slate-800 bg-slate-950/45 p-4 sm:px-5 sm:py-4">
+        <div className="shrink-0 border-b border-slate-800 bg-slate-950/45 px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-end">
             <div className="min-w-0 flex-1">
               <label
@@ -485,100 +498,12 @@ function DesignsModalContent({
           )}
         </div>
 
-        {/* جدول المشاريع المحفوظة على السيرفر */}
-        <div className="custom-scrollbar flex-1 overflow-y-auto p-4 sm:p-5">
-          {/* شريط المجلدات */}
-          <div className="mb-3.5 space-y-2 rounded-2xl border border-slate-800/90 bg-slate-950/55 p-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveFolderFilter('all')}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
-                  activeFolderFilter === 'all'
-                    ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-sm'
-                    : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                <span>الكل</span>
-                <span className="tabular-nums rounded-md bg-black/15 px-1.5 py-0.5 text-[10px]">
-                  {savedDesigns.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveFolderFilter('unfiled')}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
-                  activeFolderFilter === 'unfiled'
-                    ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-sm'
-                    : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                <span>بدون مجلد</span>
-                <span className="tabular-nums rounded-md bg-black/15 px-1.5 py-0.5 text-[10px]">
-                  {folderCounts.unfiled}
-                </span>
-              </button>
-
-              {folders.map((folder) => {
-                const isSelected = activeFolderFilter === folder.id
-                const count = folderCounts.counts.get(folder.id) ?? 0
-                return (
-                  <div
-                    key={folder.id}
-                    className={`group inline-flex h-9 items-center overflow-hidden rounded-xl border transition ${
-                      isSelected
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                        : 'border-slate-700/80 bg-slate-900 text-slate-200 hover:border-slate-600'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveFolderFilter(folder.id)}
-                      className="flex h-full items-center gap-1.5 px-2.5 text-xs font-bold"
-                    >
-                      <Folder
-                        className={`h-3.5 w-3.5 ${
-                          isSelected ? 'text-amber-300' : 'text-amber-400/80'
-                        }`}
-                      />
-                      <span>{folder.name}</span>
-                      <span className="tabular-nums rounded-md bg-slate-950/60 px-1.5 py-0.5 text-[10px] text-slate-300">
-                        {count}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingFolderId(folder.id)
-                        setEditingFolderName(folder.name)
-                        setConfirmDeleteFolderId(null)
-                        setCreatingFolderOpen(false)
-                      }}
-                      className="flex h-full items-center px-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                      title={`تعديل اسم ${folder.name}`}
-                      aria-label={`تعديل اسم ${folder.name}`}
-                    >
-                      <Edit3 className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmDeleteFolderId(folder.id)
-                        setEditingFolderId(null)
-                        setCreatingFolderOpen(false)
-                      }}
-                      className="flex h-full items-center px-1.5 text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-300"
-                      title={`حذف مجلد ${folder.name}`}
-                      aria-label={`حذف مجلد ${folder.name}`}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                )
-              })}
-
+        {/* الجزء السفلي: تقسيم Master-Detail (اليمين: المجلدات | اليسار: التصاميم) */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+          {/* العمود الأيمن: قائمة المجلدات (Sidebar) */}
+          <aside className="flex w-full shrink-0 flex-col border-b border-slate-800 bg-slate-950/60 md:min-h-0 md:w-[240px] md:border-b-0 md:border-l">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-800/90 px-3.5 py-2.5">
+              <span className="text-xs font-extrabold text-slate-300">المجلدات</span>
               <button
                 type="button"
                 onClick={() => {
@@ -586,7 +511,8 @@ function DesignsModalContent({
                   setEditingFolderId(null)
                   setConfirmDeleteFolderId(null)
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-amber-500/50 bg-amber-500/10 px-3 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-500/15 px-2.5 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/25"
+                title="إنشاء مجلد جديد"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
                 <span>+ مجلد جديد</span>
@@ -594,7 +520,7 @@ function DesignsModalContent({
             </div>
 
             {creatingFolderOpen && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2">
+              <div className="space-y-2 border-b border-slate-800/80 bg-slate-900/75 p-2.5">
                 <input
                   type="text"
                   autoFocus
@@ -608,33 +534,36 @@ function DesignsModalContent({
                       setCreatingFolderOpen(false)
                     }
                   }}
-                  placeholder="اسم المجلد الجديد (مثال: ترابيزات، جزامات، دواليب)..."
-                  className="h-9 min-w-[200px] flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-500"
+                  placeholder="اسم المجلد الجديد..."
+                  className="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-500"
                 />
-                <button
-                  type="button"
-                  disabled={foldersLoading || !newFolderName.trim()}
-                  onClick={() => void handleCreateFolderSubmit()}
-                  className="inline-flex h-9 items-center gap-1 rounded-xl bg-amber-500 px-3.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>إنشاء</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreatingFolderOpen(false)
-                    setNewFolderName('')
-                  }}
-                  className="h-9 rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-slate-300 hover:bg-slate-700"
-                >
-                  إلغاء
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={foldersLoading || !newFolderName.trim()}
+                    onClick={() => void handleCreateFolderSubmit()}
+                    className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-amber-500 text-[11px] font-extrabold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>إنشاء</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatingFolderOpen(false)
+                      setNewFolderName('')
+                    }}
+                    className="h-8 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700"
+                  >
+                    إلغاء
+                  </button>
+                </div>
               </div>
             )}
 
             {editingFolderId && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-2">
+              <div className="space-y-2 border-b border-slate-800/80 bg-slate-900/75 p-2.5">
+                <div className="text-[10px] font-bold text-emerald-300">تعديل اسم المجلد</div>
                 <input
                   type="text"
                   autoFocus
@@ -648,100 +577,238 @@ function DesignsModalContent({
                       setEditingFolderId(null)
                     }
                   }}
-                  placeholder="الاسم الجديد للمجلد..."
-                  className="h-9 min-w-[200px] flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs text-white outline-none focus:border-amber-500"
+                  placeholder="الاسم الجديد..."
+                  className="h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-white outline-none focus:border-amber-500"
                 />
-                <button
-                  type="button"
-                  disabled={foldersLoading || !editingFolderName.trim()}
-                  onClick={() => void handleSaveFolderRename(editingFolderId)}
-                  className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>حفظ الاسم</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingFolderId(null)}
-                  className="h-9 rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-slate-300 hover:bg-slate-700"
-                >
-                  إلغاء
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={foldersLoading || !editingFolderName.trim()}
+                    onClick={() => void handleSaveFolderRename(editingFolderId)}
+                    className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-[11px] font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>حفظ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingFolderId(null)}
+                    className="h-8 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700"
+                  >
+                    إلغاء
+                  </button>
+                </div>
               </div>
             )}
 
             {confirmDeleteFolderId && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs">
-                <span className="font-semibold text-rose-200">
-                  تأكيد حذف المجلد؟ لن تُحذف التصاميم، بل ستنتقل تلقائياً إلى &quot;بدون مجلد&quot;.
-                </span>
+              <div className="space-y-2 border-b border-rose-500/35 bg-rose-500/10 p-2.5 text-[11px]">
+                <p className="font-semibold leading-relaxed text-rose-200">
+                  تأكيد حذف المجلد؟ ستنتقل تصاميمه إلى &quot;بدون مجلد&quot; ولن تُحذف.
+                </p>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={foldersLoading}
                     onClick={() => void handleConfirmDeleteFolder(confirmDeleteFolderId)}
-                    className="h-9 rounded-xl bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500"
+                    className="h-8 flex-1 rounded-lg bg-rose-600 text-[11px] font-bold text-white hover:bg-rose-500"
                   >
                     تأكيد الحذف
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteFolderId(null)}
-                    className="h-9 rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-slate-200 hover:bg-slate-700"
+                    className="h-8 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
                   >
                     تراجع
                   </button>
                 </div>
               </div>
             )}
-          </div>
 
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="text-xs font-bold text-slate-400">
-              {normalizedSearch || activeFolderFilter !== 'all'
-                ? `التصاميم المعروضة (${filteredDesigns.length} من ${savedDesigns.length})`
-                : `التصاميم المحفوظة على السيرفر (${savedDesigns.length})`}
-            </div>
-
-            <div className="flex w-full flex-1 items-center gap-2 sm:w-auto sm:max-w-md sm:justify-end">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ابحث باسم التصميم أو الكود..."
-                  aria-label="ابحث باسم التصميم أو الكود"
-                  className="h-10 w-full rounded-xl border border-slate-700/90 bg-slate-950/90 pr-9 pl-9 text-xs text-slate-100 placeholder-slate-500 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+            <div className="custom-scrollbar max-h-48 flex-1 space-y-1 overflow-y-auto p-2 md:max-h-none">
+              <button
+                type="button"
+                onClick={() => setActiveFolderFilter('all')}
+                className={`flex min-h-[40px] w-full items-center gap-2 rounded-xl border px-2.5 text-right text-xs font-bold transition ${
+                  activeFolderFilter === 'all'
+                    ? 'border-amber-500/50 bg-amber-500/20 text-amber-200'
+                    : 'border-transparent text-slate-300 hover:bg-slate-800/75'
+                }`}
+              >
+                <FolderOpen
+                  className={`h-4 w-4 shrink-0 ${
+                    activeFolderFilter === 'all' ? 'text-amber-300' : 'text-amber-400/80'
+                  }`}
                 />
-                {searchQuery.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute top-1/2 left-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                    title="مسح البحث"
-                    aria-label="مسح البحث"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+                <span className="flex-1 truncate">الكل</span>
+                <span className="tabular-nums rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[10px] text-slate-300">
+                  {savedDesigns.length}
+                </span>
+                <ChevronLeft
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    activeFolderFilter === 'all' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+              </button>
 
               <button
                 type="button"
-                disabled={designsLoading}
-                onClick={() => {
-                  void refreshFolders()
-                  void refreshSavedDesigns()
-                }}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 text-[11px] font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                onClick={() => setActiveFolderFilter('unfiled')}
+                className={`flex min-h-[40px] w-full items-center gap-2 rounded-xl border px-2.5 text-right text-xs font-bold transition ${
+                  activeFolderFilter === 'unfiled'
+                    ? 'border-amber-500/50 bg-amber-500/20 text-amber-200'
+                    : 'border-transparent text-slate-300 hover:bg-slate-800/75'
+                }`}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${designsLoading ? 'animate-spin' : ''}`} />
-                <span>تحديث القائمة</span>
+                <Folder
+                  className={`h-4 w-4 shrink-0 ${
+                    activeFolderFilter === 'unfiled' ? 'text-amber-300' : 'text-slate-400'
+                  }`}
+                />
+                <span className="flex-1 truncate">بدون مجلد</span>
+                <span className="tabular-nums rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[10px] text-slate-300">
+                  {folderCounts.unfiled}
+                </span>
+                <ChevronLeft
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    activeFolderFilter === 'unfiled' ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
               </button>
-            </div>
-          </div>
 
+              {folders.length > 0 && <div className="my-2 border-b border-slate-800/90" />}
+
+              {folders.map((folder) => {
+                const isSelected = activeFolderFilter === folder.id
+                const count = folderCounts.counts.get(folder.id) ?? 0
+                return (
+                  <div
+                    key={folder.id}
+                    className={`group flex min-h-[40px] items-center gap-1 rounded-xl border pr-2.5 pl-1.5 transition ${
+                      isSelected
+                        ? 'border-amber-500/50 bg-amber-500/20 text-amber-200'
+                        : 'border-transparent text-slate-200 hover:bg-slate-800/75'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveFolderFilter(folder.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-right text-xs font-bold"
+                    >
+                      <Folder
+                        className={`h-4 w-4 shrink-0 ${
+                          isSelected ? 'text-amber-300' : 'text-amber-400/80'
+                        }`}
+                      />
+                      <span className="truncate">{folder.name}</span>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingFolderId(folder.id)
+                          setEditingFolderName(folder.name)
+                          setConfirmDeleteFolderId(null)
+                          setCreatingFolderOpen(false)
+                        }}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-white ${
+                          isSelected
+                            ? 'opacity-100'
+                            : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'
+                        }`}
+                        title={`تعديل اسم ${folder.name}`}
+                        aria-label={`تعديل اسم ${folder.name}`}
+                      >
+                        <Edit3 className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteFolderId(folder.id)
+                          setEditingFolderId(null)
+                          setCreatingFolderOpen(false)
+                        }}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-300 ${
+                          isSelected
+                            ? 'opacity-100'
+                            : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'
+                        }`}
+                        title={`حذف مجلد ${folder.name}`}
+                        aria-label={`حذف مجلد ${folder.name}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+
+                      <span className="tabular-nums rounded-md bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
+                        {count}
+                      </span>
+                      <ChevronLeft
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          isSelected ? 'text-amber-300' : 'text-slate-500'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </aside>
+
+          {/* العمود الأيسر: محتوى وتفاصيل المجلد المحدد */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/60 px-4 py-3 sm:px-5">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="h-4 w-4 text-amber-400" />
+                <h3 className="text-sm font-extrabold text-white">{activeFolderLabel}</h3>
+                <span className="tabular-nums rounded-full border border-slate-700/80 bg-slate-800/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-300">
+                  {normalizedSearch
+                    ? `${filteredDesigns.length} من ${activeFolderTotalCount}`
+                    : `${activeFolderTotalCount} تصميم`}
+                </span>
+              </div>
+
+              <div className="flex w-full flex-1 items-center gap-2 sm:w-auto sm:max-w-md sm:justify-end">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ابحث باسم التصميم أو الكود..."
+                    aria-label="ابحث باسم التصميم أو الكود"
+                    className="h-10 w-full rounded-xl border border-slate-700/90 bg-slate-950/90 pr-9 pl-9 text-xs text-slate-100 placeholder-slate-500 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                  />
+                  {searchQuery.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute top-1/2 left-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                      title="مسح البحث"
+                      aria-label="مسح البحث"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={designsLoading}
+                  onClick={() => {
+                    void refreshFolders()
+                    void refreshSavedDesigns()
+                  }}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 text-[11px] font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${designsLoading ? 'animate-spin' : ''}`} />
+                  <span>تحديث القائمة</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
           {designsLoading && savedDesigns.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-slate-800 bg-slate-950/40 p-10 text-xs font-semibold text-slate-400">
               <Loader2 className="h-6 w-6 animate-spin text-amber-400" />
@@ -753,9 +820,9 @@ function DesignsModalContent({
               أو استورد ملف <span className="font-mono text-slate-300">.json</span>.
             </div>
           ) : (
-            <div className="relative overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/60">
+            <div className="custom-scrollbar relative min-h-0 flex-1 overflow-auto rounded-2xl border border-slate-800 bg-slate-950/60">
               {designsLoading && (
-                <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/45 backdrop-blur-[1px]">
+                <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/45 backdrop-blur-[1px]">
                   <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-bold text-amber-300 shadow-lg">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>جاري تحديث القائمة...</span>
@@ -764,8 +831,8 @@ function DesignsModalContent({
               )}
 
               <table className="w-full min-w-[780px] border-collapse text-right text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-slate-900/90 text-[11px] font-bold text-slate-400">
+                <thead className="sticky top-0 z-10 bg-slate-900 shadow-sm">
+                  <tr className="border-b border-slate-800 text-[11px] font-bold text-slate-400">
                     <th className="px-4 py-3">اسم المشروع</th>
                     <th className="px-3 py-3 whitespace-nowrap">المجلد</th>
                     <th className="px-3 py-3 whitespace-nowrap">تاريخ الإنشاء</th>
@@ -965,6 +1032,8 @@ function DesignsModalContent({
               </table>
             </div>
           )}
+            </div>
+          </div>
         </div>
       </div>
 
