@@ -8,6 +8,7 @@
     "server": "node server/index.js",
     "start": "node server/index.js",
     "migrate:sqlite": "node server/migrate-files-to-sqlite.js",
+    "migrate:mysql": "node server/migrate-files-to-sqlite.js",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
@@ -19,6 +20,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "lucide-react": "^1.81.0",
+    "mysql2": "^3.24.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

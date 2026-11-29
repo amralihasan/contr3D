@@ -25,6 +25,7 @@ import {
 } from '../types/furniture'
 import { computeOverallDimensions } from './dimensions'
 import { roundTo } from './snapping'
+import { getStoredActiveWorkspaceId, notifyAuthExpired } from './workspaceSession'
 
 const DESIGNS_STORAGE_KEY = 'counter_furniture_3d_designs_v1'
 const AUTOSAVE_STORAGE_KEY = 'counter_furniture_3d_autosave_v1'
@@ -681,6 +682,9 @@ export function deleteSavedDesign(id: string): SavedDesign[] {
 }
 
 async function parseApiErrorMessage(res: Response, fallback: string): Promise<string> {
+  if (res.status === 401) {
+    notifyAuthExpired()
+  }
   try {
     const data: unknown = await res.json()
     if (data && typeof data === 'object' && 'error' in data) {
@@ -693,6 +697,21 @@ async function parseApiErrorMessage(res: Response, fallback: string): Promise<st
     // ignore invalid json
   }
   return fallback
+}
+
+function buildWorkspaceHeaders(extra?: Record<string, string>): Record<string, string> {
+  const wsId = getStoredActiveWorkspaceId()
+  return {
+    ...(extra ?? {}),
+    ...(wsId ? { 'X-Workspace-Id': wsId } : {}),
+  }
+}
+
+function appendWorkspaceQuery(baseUrl: string, workspaceId?: string | null): string {
+  const wsId = workspaceId ?? getStoredActiveWorkspaceId()
+  if (!wsId) return baseUrl
+  const sep = baseUrl.includes('?') ? '&' : '?'
+  return `${baseUrl}${sep}workspaceId=${encodeURIComponent(wsId)}`
 }
 
 function normalizeSummary(raw: unknown): SavedDesignSummary | null {
@@ -750,10 +769,14 @@ function normalizeFullDesign(raw: unknown): SavedDesign | null {
   }
 }
 
-export async function fetchDesignsFromServer(): Promise<SavedDesignSummary[]> {
+export async function fetchDesignsFromServer(
+  workspaceId?: string | null
+): Promise<SavedDesignSummary[]> {
   let res: Response
   try {
-    res = await fetch('/api/designs')
+    res = await fetch(appendWorkspaceQuery('/api/designs', workspaceId), {
+      headers: buildWorkspaceHeaders(),
+    })
   } catch {
     throw new Error('تعذر الاتصال بالسيرفر، تأكد من تشغيل السيرفر المحلي (npm run server).')
   }
@@ -779,7 +802,9 @@ export async function fetchDesignsFromServer(): Promise<SavedDesignSummary[]> {
 export async function fetchDesignByIdFromServer(id: string): Promise<SavedDesign> {
   let res: Response
   try {
-    res = await fetch(`/api/designs/${encodeURIComponent(id)}`)
+    res = await fetch(`/api/designs/${encodeURIComponent(id)}`, {
+      headers: buildWorkspaceHeaders(),
+    })
   } catch {
     throw new Error('تعذر الاتصال بالسيرفر لفتح التصميم، تأكد من تشغيل السيرفر.')
   }
@@ -807,23 +832,26 @@ export async function saveDesignToServer(params: {
   guides: GuideLine[]
   thumbnail?: string
   asNew?: boolean
+  workspaceId?: string | null
 }): Promise<{ design: SavedDesign; summary: SavedDesignSummary }> {
   const isUpdate = Boolean(!params.asNew && params.id)
   const url = isUpdate
     ? `/api/designs/${encodeURIComponent(params.id as string)}`
     : '/api/designs'
   const method = isUpdate ? 'PUT' : 'POST'
+  const workspaceId = params.workspaceId ?? getStoredActiveWorkspaceId()
 
   let res: Response
   try {
     res = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildWorkspaceHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         name: params.name.trim() || 'تصميم بدون اسم',
         panels: deepClone(params.panels),
         guides: deepClone(params.guides),
         thumbnail: params.thumbnail,
+        ...(workspaceId ? { workspaceId } : {}),
       }),
     })
   } catch {
@@ -858,6 +886,7 @@ export async function deleteDesignFromServer(id: string): Promise<void> {
   try {
     res = await fetch(`/api/designs/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      headers: buildWorkspaceHeaders(),
     })
   } catch {
     throw new Error('تعذر الاتصال بالسيرفر لحذف التصميم، تأكد من تشغيل السيرفر.')
@@ -871,7 +900,9 @@ export async function deleteDesignFromServer(id: string): Promise<void> {
 export async function downloadAllDesignsBackup(): Promise<void> {
   let res: Response
   try {
-    res = await fetch('/api/designs/backup')
+    res = await fetch(appendWorkspaceQuery('/api/designs/backup'), {
+      headers: buildWorkspaceHeaders(),
+    })
   } catch {
     throw new Error('تعذر الاتصال بالسيرفر لتنزيل النسخة الاحتياطية، تأكد من تشغيل السيرفر.')
   }
@@ -903,14 +934,16 @@ export async function restoreBackupOnServer(
   designs: ImportedProjectData[],
   customTemplates: CustomTemplate[]
 ): Promise<{ restoredCount: number; customTemplatesRestored: number }> {
+  const workspaceId = getStoredActiveWorkspaceId()
   let res: Response
   try {
     res = await fetch('/api/designs/restore', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildWorkspaceHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         designs: deepClone(designs),
         customTemplates: deepClone(customTemplates),
+        ...(workspaceId ? { workspaceId } : {}),
       }),
     })
   } catch {

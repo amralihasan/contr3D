@@ -1,5 +1,6 @@
 import {
   Box,
+  Building2,
   Calculator,
   Camera,
   Check,
@@ -18,7 +19,7 @@ import {
   Images,
   Layers,
   Loader2,
-  Lock,
+  LogOut,
   Magnet,
   Maximize2,
   Menu,
@@ -27,14 +28,17 @@ import {
   Redo2,
   Ruler,
   Save,
+  Shield,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Undo2,
   User,
+  Users,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useDesignStore } from '../../store/useDesignStore'
 import { DimensionPlacementControls } from './DimensionPlacementControls'
 
@@ -46,11 +50,12 @@ interface TopToolbarProps {
   onOpenPricingSettings: () => void
   onOpenEcommerceExport: () => void
   onOpenAiDesign: () => void
+  onOpenWorkspacesModal: () => void
+  onOpenUsersModal: () => void
   refImageOpen: boolean
   onToggleRefImage: () => void
   onTogglePartsDrawer: () => void
   onTogglePropsDrawer: () => void
-  onLockApp: () => void
   isPartsOpen: boolean
   isPropsOpen: boolean
 }
@@ -63,11 +68,12 @@ export function TopToolbar({
   onOpenPricingSettings,
   onOpenEcommerceExport,
   onOpenAiDesign,
+  onOpenWorkspacesModal,
+  onOpenUsersModal,
   refImageOpen,
   onToggleRefImage,
   onTogglePartsDrawer,
   onTogglePropsDrawer,
-  onLockApp,
   isPartsOpen,
   isPropsOpen,
 }: TopToolbarProps) {
@@ -129,11 +135,23 @@ export function TopToolbar({
     }
   }
 
+  const authUser = useAuthStore((s) => s.user)
+  const workspaces = useAuthStore((s) => s.workspaces)
+  const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId)
+  const switchWorkspace = useAuthStore((s) => s.switchWorkspace)
+  const logout = useAuthStore((s) => s.logout)
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? null
+
   const [mainMenuOpen, setMainMenuOpen] = useState(false)
   const [mainMenuPos, setMainMenuPos] = useState<{ top: number; left: number } | null>(null)
   const [exportSubOpen, setExportSubOpen] = useState(false)
   const mainMenuBtnRef = useRef<HTMLButtonElement | null>(null)
   const mainMenuPopoverRef = useRef<HTMLDivElement | null>(null)
+
+  const [systemMenuOpen, setSystemMenuOpen] = useState(false)
+  const [systemMenuPos, setSystemMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const systemMenuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const systemMenuPopoverRef = useRef<HTMLDivElement | null>(null)
 
   const [dimsMenuOpen, setDimsMenuOpen] = useState(false)
   const [dimsMenuPos, setDimsMenuPos] = useState<{ top: number; left: number } | null>(null)
@@ -142,7 +160,7 @@ export function TopToolbar({
   const dimsPopoverRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!mainMenuOpen && !dimsMenuOpen) return
+    if (!mainMenuOpen && !dimsMenuOpen && !systemMenuOpen) return
     const onOutside = (e: PointerEvent) => {
       const target = e.target as Node
       if (
@@ -152,6 +170,13 @@ export function TopToolbar({
       ) {
         setMainMenuOpen(false)
         setExportSubOpen(false)
+      }
+      if (
+        systemMenuOpen &&
+        (!systemMenuBtnRef.current || !systemMenuBtnRef.current.contains(target)) &&
+        (!systemMenuPopoverRef.current || !systemMenuPopoverRef.current.contains(target))
+      ) {
+        setSystemMenuOpen(false)
       }
       if (
         dimsMenuOpen &&
@@ -169,6 +194,10 @@ export function TopToolbar({
           setMainMenuOpen(false)
           setExportSubOpen(false)
         }
+        if (systemMenuOpen) {
+          e.stopPropagation()
+          setSystemMenuOpen(false)
+        }
         if (dimsMenuOpen) {
           e.stopPropagation()
           setDimsMenuOpen(false)
@@ -181,11 +210,15 @@ export function TopToolbar({
       window.removeEventListener('pointerdown', onOutside)
       window.removeEventListener('keydown', onKeyDown, { capture: true })
     }
-  }, [mainMenuOpen, dimsMenuOpen])
+  }, [mainMenuOpen, dimsMenuOpen, systemMenuOpen])
 
   const closeMainMenu = () => {
     setMainMenuOpen(false)
     setExportSubOpen(false)
+  }
+
+  const closeSystemMenu = () => {
+    setSystemMenuOpen(false)
   }
 
   return (
@@ -217,6 +250,7 @@ export function TopToolbar({
               return
             }
             setDimsMenuOpen(false)
+            setSystemMenuOpen(false)
             const rect = (mainMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
             const menuWidth = 288
             const left = Math.max(
@@ -246,6 +280,47 @@ export function TopToolbar({
               title="توجد تعديلات غير محفوظة"
             />
           )}
+        </button>
+
+        <button
+          ref={systemMenuBtnRef}
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (systemMenuOpen) {
+              closeSystemMenu()
+              return
+            }
+            setDimsMenuOpen(false)
+            closeMainMenu()
+            const rect = (systemMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
+            const menuWidth = 280
+            const left = Math.max(
+              8,
+              Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth)
+            )
+            const top = rect.bottom + 8
+            setSystemMenuPos({ top, left })
+            setSystemMenuOpen(true)
+          }}
+          aria-expanded={systemMenuOpen}
+          className={`relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition active:scale-[0.98] ${
+            systemMenuOpen
+              ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md'
+              : 'border-slate-700/90 bg-slate-800/90 text-slate-100 hover:bg-slate-800'
+          }`}
+          title={
+            activeWorkspace
+              ? `النظام — المساحة النشطة: ${activeWorkspace.name}`
+              : 'النظام (مساحات العمل، المستخدمين، الحساب)'
+          }
+        >
+          <Shield className="h-4 w-4 text-amber-400" />
+          <span>النظام</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${systemMenuOpen ? 'rotate-180' : ''}`}
+          />
         </button>
 
         <button
@@ -440,6 +515,8 @@ export function TopToolbar({
                   setDimsMenuOpen(false)
                   return
                 }
+                closeMainMenu()
+                closeSystemMenu()
                 const rect = (dimsBtnRef.current ?? e.currentTarget).getBoundingClientRect()
                 const popoverW = 264
                 const left = Math.max(8, Math.min(window.innerWidth - popoverW - 8, rect.left))
@@ -849,15 +926,115 @@ export function TopToolbar({
             document.body
           )}
 
-        <button
-          type="button"
-          onClick={onLockApp}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/80 text-slate-300 transition hover:border-rose-500/50 hover:bg-rose-500/15 hover:text-rose-300 active:scale-[0.98]"
-          title="قفل التطبيق وتسجيل الخروج"
-          aria-label="قفل التطبيق"
-        >
-          <Lock className="h-4 w-4" />
-        </button>
+        {systemMenuOpen &&
+          systemMenuPos &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              ref={systemMenuPopoverRef}
+              dir="rtl"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{ top: systemMenuPos.top, left: systemMenuPos.left }}
+              className="custom-scrollbar fixed z-[9999] max-h-[calc(100dvh-72px)] w-[280px] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/95 p-2 shadow-2xl backdrop-blur-md"
+            >
+              {authUser && (
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-extrabold text-white">
+                      {authUser.username}
+                    </div>
+                    <div className="truncate text-[10px] text-slate-400">
+                      {activeWorkspace ? activeWorkspace.name : 'بدون مساحة عمل'}
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                      authUser.role === 'admin'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {authUser.role === 'admin' ? 'مدير' : 'مستخدم'}
+                  </span>
+                </div>
+              )}
+
+              {workspaces.length > 0 && (
+                <div className="space-y-1 border-b border-slate-800 pb-2">
+                  <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                    مساحات العمل (التبديل السريع)
+                  </div>
+                  <div className="max-h-40 space-y-1 overflow-y-auto">
+                    {workspaces.map((ws) => {
+                      const isActive = ws.id === activeWorkspaceId
+                      return (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          onClick={() => {
+                            void switchWorkspace(ws.id)
+                            closeSystemMenu()
+                          }}
+                          className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-right text-xs font-bold transition ${
+                            isActive
+                              ? 'bg-amber-500/20 text-amber-200'
+                              : 'text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className="truncate">{ws.name}</span>
+                          {isActive && <Check className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-1.5 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeSystemMenu()
+                    onOpenWorkspacesModal()
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                >
+                  <Building2 className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span>إدارة مساحات العمل</span>
+                </button>
+
+                {authUser?.role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeSystemMenu()
+                      onOpenUsersModal()
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-2.5 text-right text-xs font-bold text-slate-100 transition hover:bg-slate-800"
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-sky-400" />
+                    <span>إدارة المستخدمين</span>
+                  </button>
+                )}
+
+                <div className="my-1 border-t border-slate-800" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeSystemMenu()
+                    void logout()
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-2.5 text-right text-xs font-bold text-rose-300 transition hover:bg-rose-500/15"
+                >
+                  <LogOut className="h-4 w-4 shrink-0 text-rose-400" />
+                  <span>تسجيل الخروج</span>
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
 
         <button
           type="button"

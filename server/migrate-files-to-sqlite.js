@@ -3,7 +3,15 @@ import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DB_FILE_PATH, db, ensureDatabaseTables, toSqliteDateTime } from './db.js'
+import {
+  closeDatabase,
+  dbTargetLabel,
+  DEFAULT_WORKSPACE_ID,
+  ensureDefaultSeedAndMigrate,
+  insertIgnoreDesignRow,
+  insertIgnoreSettingRow,
+  toDbDateTime,
+} from './db.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -18,13 +26,8 @@ function sanitizeId(rawId) {
 }
 
 async function migrate() {
-  console.log(`Opening SQLite database at ${DB_FILE_PATH}...`)
-  ensureDatabaseTables()
-
-  const insertDesignStmt = db.prepare(`
-    INSERT OR IGNORE INTO designs (id, name, data, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-  `)
+  console.log(`Initializing database (${dbTargetLabel})...`)
+  await ensureDefaultSeedAndMigrate()
 
   let totalFiles = 0
   let insertedCount = 0
@@ -75,6 +78,7 @@ async function migrate() {
           version: 1,
           ...parsed,
           id: safeId,
+          workspaceId: DEFAULT_WORKSPACE_ID,
           name,
           createdAt,
           updatedAt,
@@ -82,20 +86,20 @@ async function migrate() {
           guides: Array.isArray(parsed.guides) ? parsed.guides : [],
         }
 
-        const info = insertDesignStmt.run(
-          safeId,
-          name.slice(0, 255),
-          JSON.stringify(fullData),
-          toSqliteDateTime(createdAt),
-          toSqliteDateTime(updatedAt)
-        )
+        const info = await insertIgnoreDesignRow(null, {
+          id: safeId,
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          name: name.slice(0, 255),
+          dataJson: JSON.stringify(fullData),
+          createdAt: toDbDateTime(createdAt),
+          updatedAt: toDbDateTime(updatedAt),
+        })
 
         if (info.changes > 0) {
           insertedCount += 1
           console.log(`Migrated design: ${safeId} (${name})`)
         } else {
           skippedCount += 1
-          console.log(`Already exists in SQLite (kept existing): ${safeId}`)
         }
       } catch (err) {
         errorCount += 1
@@ -106,22 +110,17 @@ async function migrate() {
     console.log(`Directory not found (${DESIGNS_DIR}), skipping designs file scan.`)
   }
 
-  // نقل القوالب المخصصة القديمة إلى app_settings بدون حذف الملفات
   if (existsSync(CUSTOM_TEMPLATES_FILE)) {
     try {
       const rawTemplates = await fs.readFile(CUSTOM_TEMPLATES_FILE, 'utf8')
       const parsedTemplates = JSON.parse(rawTemplates)
       if (Array.isArray(parsedTemplates) && parsedTemplates.length > 0) {
-        const tplInfo = db
-          .prepare(
-            `INSERT OR IGNORE INTO app_settings (setting_key, setting_value, updated_at)
-             VALUES (?, ?, ?)`
-          )
-          .run(
-            'custom_templates',
-            JSON.stringify(parsedTemplates),
-            toSqliteDateTime(Date.now())
-          )
+        const tplInfo = await insertIgnoreSettingRow(
+          null,
+          'custom_templates',
+          JSON.stringify(parsedTemplates),
+          toDbDateTime(Date.now())
+        )
         if (tplInfo.changes > 0) {
           console.log(`Migrated ${parsedTemplates.length} custom template(s) into app_settings.`)
         }
@@ -131,24 +130,24 @@ async function migrate() {
     }
   }
 
-  console.log('\n--- SQLite Migration Summary ---')
-  console.log(`Database file: ${DB_FILE_PATH}`)
+  console.log('\n--- Migration Summary ---')
+  console.log(`Target: ${dbTargetLabel}`)
+  console.log(`Default Workspace: ${DEFAULT_WORKSPACE_ID}`)
   console.log(`Files scanned: ${totalFiles}`)
-  console.log(`Inserted into SQLite: ${insertedCount}`)
-  console.log(`Skipped (already in DB): ${skippedCount}`)
+  console.log(`Inserted: ${insertedCount}`)
+  console.log(`Skipped (already existed): ${skippedCount}`)
   console.log(`Errors: ${errorCount}`)
   console.log('Original JSON files were preserved as backup (not deleted).')
 
-  db.close()
+  await closeDatabase()
 }
 
-migrate().catch((err) => {
+migrate().catch(async (err) => {
   console.error('Migration failed:', err)
   try {
-    db.close()
+    await closeDatabase()
   } catch {
     // ignore
   }
   process.exit(1)
 })
-

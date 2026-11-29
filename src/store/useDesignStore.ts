@@ -385,6 +385,7 @@ interface DesignState {
   performAutoSave: () => Promise<boolean>
   clearDesignsError: () => void
   refreshSavedDesigns: () => Promise<SavedDesignSummary[]>
+  handleWorkspaceChanged: () => Promise<void>
   refreshCustomTemplates: () => Promise<void>
   newEmptyDesign: () => void
   resetToStarterTemplate: () => void
@@ -1952,6 +1953,16 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
       set({ designsLoading: false, designsError: message })
       return get().savedDesigns
     }
+  },
+
+  handleWorkspaceChanged: async () => {
+    const { currentDesignId, hasUnsavedChanges } = get()
+    if (currentDesignId !== null && !hasUnsavedChanges) {
+      get().newEmptyDesign()
+    } else if (currentDesignId !== null) {
+      set({ currentDesignId: null, lastSavedAt: null })
+    }
+    await get().refreshSavedDesigns()
   },
 
   refreshCustomTemplates: async () => {

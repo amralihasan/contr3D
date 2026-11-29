@@ -7,12 +7,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SceneCanvas } from './components/canvas/SceneCanvas'
 import { ViewportOverlay } from './components/canvas/ViewportOverlay'
-import { AuthGate } from './components/ui/AuthGate'
-import { DesignsModal } from './components/ui/DesignsModal'
 import { AiDesignModal } from './components/AiDesignModal'
+import { LoginPage } from './components/LoginPage'
+import { PricingSettingsPage } from './components/PricingSettingsPage'
+import { UsersModal } from './components/UsersModal'
+import { WorkspacesModal } from './components/WorkspacesModal'
+import { DesignsModal } from './components/ui/DesignsModal'
 import { EcommerceExportModal } from './components/ui/EcommerceExportModal'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
-import { PricingSettingsPage } from './components/PricingSettingsPage'
 import { PartsSidebar } from './components/ui/PartsSidebar'
 import { PropertiesPanel } from './components/ui/PropertiesPanel'
 import { QuickActionMenu } from './components/ui/QuickActionMenu'
@@ -21,11 +23,12 @@ import { TapeMeasureHud } from './components/ui/TapeMeasureHud'
 import { TopToolbar } from './components/ui/TopToolbar'
 import { WorkshopReportModal } from './components/ui/WorkshopReportModal'
 import { useAutoSave } from './hooks/useAutoSave'
+import { useAuthStore } from './store/useAuthStore'
 import { useDesignStore } from './store/useDesignStore'
 import { usePricingStore } from './store/usePricingStore'
-import { checkStoredAuthSession, clearAuthSession } from './utils/auth'
+import { AUTH_EXPIRED_EVENT } from './utils/workspaceSession'
 
-function WorkspaceApp({ onLock }: { onLock: () => void }) {
+function WorkspaceApp() {
   useAutoSave()
 
   useEffect(() => {
@@ -41,6 +44,8 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
   const [pricingSettingsOpen, setPricingSettingsOpen] = useState(false)
   const [aiDesignOpen, setAiDesignOpen] = useState(false)
   const [ecommerceExportOpen, setEcommerceExportOpen] = useState(false)
+  const [workspacesModalOpen, setWorkspacesModalOpen] = useState(false)
+  const [usersModalOpen, setUsersModalOpen] = useState(false)
   const [refImageOpen, setRefImageOpen] = useState(false)
   const [mobilePartsOpen, setMobilePartsOpen] = useState(false)
   const [mobilePropsOpen, setMobilePropsOpen] = useState(false)
@@ -147,7 +152,9 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
         workshopReportOpen ||
         ecommerceExportOpen ||
         pricingSettingsOpen ||
-        aiDesignOpen
+        aiDesignOpen ||
+        workspacesModalOpen ||
+        usersModalOpen
 
       // تحديد جميع الألواح في المشهد عبر Shift+A أو Ctrl/Cmd+A بدون تظليل نصوص الصفحة
       const isSelectAllCombo =
@@ -162,7 +169,7 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
         return
       }
 
-      if (e.key === 'Tab' && !designsModalOpen && !workshopReportOpen && !ecommerceExportOpen) {
+      if (e.key === 'Tab' && !hasOpenModal) {
         e.preventDefault()
         toggleFocusMode()
         return
@@ -338,6 +345,8 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
     pricingSettingsOpen,
     aiDesignOpen,
     ecommerceExportOpen,
+    workspacesModalOpen,
+    usersModalOpen,
     contextMenuPos,
   ])
 
@@ -360,6 +369,8 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
         onOpenPricingSettings={() => setPricingSettingsOpen(true)}
         onOpenAiDesign={() => setAiDesignOpen(true)}
         onOpenEcommerceExport={() => setEcommerceExportOpen(true)}
+        onOpenWorkspacesModal={() => setWorkspacesModalOpen(true)}
+        onOpenUsersModal={() => setUsersModalOpen(true)}
         refImageOpen={refImageOpen}
         onToggleRefImage={() => setRefImageOpen((v) => !v)}
         onTogglePartsDrawer={() => {
@@ -370,7 +381,6 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
           setMobilePropsOpen((v) => !v)
           setMobilePartsOpen(false)
         }}
-        onLockApp={onLock}
         isPartsOpen={mobilePartsOpen}
         isPropsOpen={mobilePropsOpen}
       />
@@ -545,25 +555,28 @@ function WorkspaceApp({ onLock }: { onLock: () => void }) {
         open={ecommerceExportOpen}
         onClose={() => setEcommerceExportOpen(false)}
       />
+      <WorkspacesModal
+        open={workspacesModalOpen}
+        onClose={() => setWorkspacesModalOpen(false)}
+      />
+      <UsersModal open={usersModalOpen} onClose={() => setUsersModalOpen(false)} />
       <ReferenceImageWindow open={refImageOpen} onClose={() => setRefImageOpen(false)} />
     </div>
   )
 }
 
 export function App() {
-  const [authStatus, setAuthStatus] = useState<'checking' | 'locked' | 'unlocked'>('checking')
+  const authStatus = useAuthStore((s) => s.authStatus)
 
   useEffect(() => {
-    let active = true
-    checkStoredAuthSession()
-      .then((ok) => {
-        if (active) setAuthStatus(ok ? 'unlocked' : 'locked')
-      })
-      .catch(() => {
-        if (active) setAuthStatus('locked')
-      })
+    void useAuthStore.getState().checkSession()
+
+    const onAuthExpired = () => {
+      useAuthStore.getState().markUnauthenticated()
+    }
+    window.addEventListener(AUTH_EXPIRED_EVENT, onAuthExpired)
     return () => {
-      active = false
+      window.removeEventListener(AUTH_EXPIRED_EVENT, onAuthExpired)
     }
   }, [])
 
@@ -578,18 +591,11 @@ export function App() {
     )
   }
 
-  if (authStatus === 'locked') {
-    return <AuthGate onAuthenticated={() => setAuthStatus('unlocked')} />
+  if (authStatus === 'unauthenticated') {
+    return <LoginPage />
   }
 
-  return (
-    <WorkspaceApp
-      onLock={() => {
-        clearAuthSession()
-        setAuthStatus('locked')
-      }}
-    />
-  )
+  return <WorkspaceApp />
 }
 
 export default App
