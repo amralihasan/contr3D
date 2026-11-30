@@ -17,6 +17,9 @@ export interface PricingSettings {
   handlePrice: number
   legSetPrice: number
   consumablesFixed: number
+  marketingCost: number
+  packagingCost: number
+  shippingCost: number
   laborMode: LaborMode
   laborValue: number
   profitMarginPercent: number
@@ -40,6 +43,9 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
   handlePrice: 35,
   legSetPrice: 120,
   consumablesFixed: 150,
+  marketingCost: 0,
+  packagingCost: 0,
+  shippingCost: 0,
   laborMode: 'per_sheet',
   laborValue: 500,
   profitMarginPercent: 30,
@@ -80,6 +86,9 @@ function sanitizePricingSettings(raw: unknown): PricingSettings {
     handlePrice: readNum(obj.handlePrice, DEFAULT_PRICING_SETTINGS.handlePrice, 0),
     legSetPrice: readNum(obj.legSetPrice, DEFAULT_PRICING_SETTINGS.legSetPrice, 0),
     consumablesFixed: readNum(obj.consumablesFixed, DEFAULT_PRICING_SETTINGS.consumablesFixed, 0),
+    marketingCost: readNum(obj.marketingCost, DEFAULT_PRICING_SETTINGS.marketingCost, 0),
+    packagingCost: readNum(obj.packagingCost, DEFAULT_PRICING_SETTINGS.packagingCost, 0),
+    shippingCost: readNum(obj.shippingCost, DEFAULT_PRICING_SETTINGS.shippingCost, 0),
     laborMode,
     laborValue: readNum(obj.laborValue, DEFAULT_PRICING_SETTINGS.laborValue, 0),
     profitMarginPercent: readNum(

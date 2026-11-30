@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Save,
   Scissors,
+  Truck,
   Wrench,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -392,6 +393,45 @@ export function PricingSettingsPage({ open, onClose }: PricingSettingsPageProps)
                   value={settings.profitMarginPercent}
                   step={1}
                   onChange={(v) => setNumField('profitMarginPercent', v)}
+                />
+              </div>
+            </section>
+
+            {/* 5. مصاريف ثابتة لكل منتج */}
+            <section className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg md:col-span-2">
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <Truck className="h-4 w-4 text-cyan-400" />
+                  <h2 className="text-sm font-extrabold text-white">5. مصاريف ثابتة لكل منتج</h2>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  تُضاف للتكلفة الإجمالية قبل حساب هامش الربح
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <NumberInputField
+                  id="pricing-marketing-cost"
+                  label="التسويق (ج.م)"
+                  unit="ج.م"
+                  value={settings.marketingCost}
+                  step={10}
+                  onChange={(v) => setNumField('marketingCost', v)}
+                />
+                <NumberInputField
+                  id="pricing-packaging-cost"
+                  label="التغليف (ج.م)"
+                  unit="ج.م"
+                  value={settings.packagingCost}
+                  step={10}
+                  onChange={(v) => setNumField('packagingCost', v)}
+                />
+                <NumberInputField
+                  id="pricing-shipping-cost"
+                  label="الشحن (ج.م)"
+                  unit="ج.م"
+                  value={settings.shippingCost}
+                  step={10}
+                  onChange={(v) => setNumField('shippingCost', v)}
                 />
               </div>
             </section>

@@ -49,6 +49,10 @@ export interface DesignPricingBreakdown {
   consumablesCost: number
   accessoriesCost: number
   laborCost: number
+  marketingCost: number
+  packagingCost: number
+  shippingCost: number
+  fixedProductCosts: number
   totalManufacturingCost: number
   profitMarginPercent: number
   profitAmount: number
@@ -238,7 +242,15 @@ export function calculateDesignPricing(
     }
   }
 
-  const totalManufacturingCost = roundTo(preLaborCost + laborCost, 2)
+  const marketingCost =
+    panels.length > 0 ? roundTo(Math.max(0, settings.marketingCost), 2) : 0
+  const packagingCost =
+    panels.length > 0 ? roundTo(Math.max(0, settings.packagingCost), 2) : 0
+  const shippingCost =
+    panels.length > 0 ? roundTo(Math.max(0, settings.shippingCost), 2) : 0
+  const fixedProductCosts = roundTo(marketingCost + packagingCost + shippingCost, 2)
+
+  const totalManufacturingCost = roundTo(preLaborCost + laborCost + fixedProductCosts, 2)
   const profitMarginPercent = roundTo(Math.max(0, settings.profitMarginPercent), 1)
   const profitAmount = roundTo(totalManufacturingCost * (profitMarginPercent / 100), 2)
   const suggestedSellingPrice = roundTo(totalManufacturingCost + profitAmount, 2)
@@ -305,6 +317,36 @@ export function calculateDesignPricing(
             : 'مبلغ ثابت',
       cost: laborCost,
     },
+    ...(marketingCost > 0
+      ? [
+          {
+            key: 'marketing',
+            label: 'التسويق',
+            detail: 'تكلفة ثابتة لكل منتج',
+            cost: marketingCost,
+          },
+        ]
+      : []),
+    ...(packagingCost > 0
+      ? [
+          {
+            key: 'packaging',
+            label: 'التغليف',
+            detail: 'تكلفة ثابتة لكل منتج',
+            cost: packagingCost,
+          },
+        ]
+      : []),
+    ...(shippingCost > 0
+      ? [
+          {
+            key: 'shipping',
+            label: 'الشحن',
+            detail: 'تكلفة ثابتة لكل منتج',
+            cost: shippingCost,
+          },
+        ]
+      : []),
   ]
 
   return {
@@ -327,6 +369,10 @@ export function calculateDesignPricing(
     consumablesCost,
     accessoriesCost,
     laborCost,
+    marketingCost,
+    packagingCost,
+    shippingCost,
+    fixedProductCosts,
     totalManufacturingCost,
     profitMarginPercent,
     profitAmount,
