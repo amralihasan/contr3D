@@ -161,7 +161,10 @@ export const WoodPanelMesh = memo(function WoodPanelMesh({
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
     if (useDesignStore.getState().toolMode === 'tape') return
-    selectPanel(panel.id, e.shiftKey || e.ctrlKey || e.metaKey)
+    const isMulti = Boolean(
+      e.ctrlKey || e.metaKey || e.nativeEvent?.ctrlKey || e.nativeEvent?.metaKey
+    )
+    selectPanel(panel.id, isMulti)
   }
 
   const isIgnoredHelperHit = (e: ThreeEvent<PointerEvent>): boolean => {

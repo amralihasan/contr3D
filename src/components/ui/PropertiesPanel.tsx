@@ -37,6 +37,7 @@ import {
   type HandleColor,
   type HandlePosition,
   type HandleType,
+  type MaterialId,
   type MetalBaseColor,
   type PanelDimensions,
 } from '../../types/furniture'
@@ -173,6 +174,55 @@ function DimensionControl({
   )
 }
 
+interface MaterialPickerListProps {
+  activeMaterialId: MaterialId | null
+  onSelect: (materialId: MaterialId) => void
+}
+
+function MaterialPickerList({ activeMaterialId, onSelect }: MaterialPickerListProps) {
+  return (
+    <div className="grid grid-cols-1 gap-1.5">
+      {MATERIAL_LIST.map((mat) => {
+        const active = activeMaterialId === mat.id
+        return (
+          <button
+            key={mat.id}
+            type="button"
+            onClick={() => onSelect(mat.id)}
+            className={`flex min-h-[42px] items-center justify-between rounded-xl border px-2.5 py-1.5 transition ${
+              active
+                ? 'border-amber-500 bg-amber-500/15 text-amber-100'
+                : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:bg-slate-800/70'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                className="h-6 w-6 shrink-0 rounded-md shadow-inner ring-1 ring-white/25"
+                style={{
+                  backgroundColor: mat.swatch,
+                  backgroundImage: mat.textureUrl
+                    ? `url(${mat.textureUrl})`
+                    : mat.hasWoodGrain
+                      ? 'repeating-linear-gradient(90deg, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 2px, transparent 2px, transparent 6px)'
+                      : undefined,
+                  backgroundSize: mat.textureUrl ? 'cover' : undefined,
+                  backgroundPosition: mat.textureUrl ? 'center' : undefined,
+                }}
+              />
+              <span className="text-xs font-bold">{mat.label}</span>
+            </div>
+            {active && (
+              <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                مختار
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 const EDGE_LABELS: { side: EdgeSide; label: string }[] = [
   { side: 'top', label: 'أمامي / أعلى' },
   { side: 'bottom', label: 'خلفي / أسفل' },
@@ -228,13 +278,20 @@ export function PropertiesPanel({ onCloseMobile }: PropertiesPanelProps) {
   const removePanelCutout = useDesignStore((s) => s.removePanelCutout)
   const rotatePanel90 = useDesignStore((s) => s.rotatePanel90)
   const setPanelMaterial = useDesignStore((s) => s.setPanelMaterial)
+  const updateSelectedPanelsMaterial = useDesignStore((s) => s.updateSelectedPanelsMaterial)
   const setPanelMetalColor = useDesignStore((s) => s.setPanelMetalColor)
   const duplicatePanel = useDesignStore((s) => s.duplicatePanel)
   const deletePanel = useDesignStore((s) => s.deletePanel)
 
-  // حالة التحديد المتعدد: التوزيع المتساوي للأرفف والقواطع
-  if (selectedPanelIds.length >= 2) {
+  // حالة التحديد المتعدد: التعديل الجماعي للخامة والتوزيع المتساوي للأرفف والقواطع
+  if (selectedPanelIds.length > 1) {
     const selectedItems = panels.filter((p) => selectedPanelIds.includes(p.id))
+    const firstMaterialId = selectedItems[0]?.materialId ?? null
+    const sharedMaterialId =
+      firstMaterialId && selectedItems.every((p) => p.materialId === firstMaterialId)
+        ? firstMaterialId
+        : null
+
     return (
       <aside className="flex h-full w-full flex-col border-r border-slate-800 bg-slate-900/95 backdrop-blur-md">
         <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
@@ -257,6 +314,26 @@ export function PropertiesPanel({ onCloseMobile }: PropertiesPanelProps) {
         </div>
 
         <div className="custom-scrollbar flex-1 space-y-3 overflow-y-auto p-3">
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-amber-200">
+                تعديل جماعي ({selectedItems.length} عناصر محددة)
+              </h3>
+              {!sharedMaterialId && (
+                <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                  ألوان متعددة
+                </span>
+              )}
+            </div>
+            <p className="mb-2.5 text-[11px] leading-relaxed text-slate-300">
+              اختر اللون أو الخامة لتطبيقها فوراً على جميع العناصر المحددة معاً.
+            </p>
+            <MaterialPickerList
+              activeMaterialId={sharedMaterialId}
+              onSelect={updateSelectedPanelsMaterial}
+            />
+          </div>
+
           <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3">
             <div className="mb-1 text-xs font-bold text-emerald-200">
               التوزيع المتساوي (Auto-Distribute)
@@ -844,45 +921,10 @@ export function PropertiesPanel({ onCloseMobile }: PropertiesPanelProps) {
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-1.5">
-              {MATERIAL_LIST.map((mat) => {
-                const active = panel.materialId === mat.id
-                return (
-                  <button
-                    key={mat.id}
-                    type="button"
-                    onClick={() => setPanelMaterial(panel.id, mat.id)}
-                    className={`flex min-h-[42px] items-center justify-between rounded-xl border px-2.5 py-1.5 transition ${
-                      active
-                        ? 'border-amber-500 bg-amber-500/15 text-amber-100'
-                        : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:bg-slate-800/70'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="h-6 w-6 shrink-0 rounded-md shadow-inner ring-1 ring-white/25"
-                        style={{
-                          backgroundColor: mat.swatch,
-                          backgroundImage: mat.textureUrl
-                            ? `url(${mat.textureUrl})`
-                            : mat.hasWoodGrain
-                              ? 'repeating-linear-gradient(90deg, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 2px, transparent 2px, transparent 6px)'
-                              : undefined,
-                          backgroundSize: mat.textureUrl ? 'cover' : undefined,
-                          backgroundPosition: mat.textureUrl ? 'center' : undefined,
-                        }}
-                      />
-                      <span className="text-xs font-bold">{mat.label}</span>
-                    </div>
-                    {active && (
-                      <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
-                        مختار
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+            <MaterialPickerList
+              activeMaterialId={panel.materialId}
+              onSelect={(materialId) => setPanelMaterial(panel.id, materialId)}
+            />
           )}
         </AccordionSection>
 

@@ -355,6 +355,7 @@ interface DesignState {
   removePanelCutout: (id: string, cutoutId: string) => void
   rotatePanel90: (id: string, axis: Axis) => void
   setPanelMaterial: (id: string, materialId: MaterialId) => void
+  updateSelectedPanelsMaterial: (materialId: MaterialId) => void
   setPanelMetalColor: (id: string, metalColor: MetalBaseColor) => void
   renamePanel: (id: string, name: string) => void
 
@@ -630,7 +631,6 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
       selectedPanelIds: matching,
       selectedPanelId: matching[matching.length - 1] ?? null,
       selectedGuideId: null,
-      multiSelectMode: matching.length > 1,
       propsSidebarOpen: nextPropsOpen,
     })
   },
@@ -651,7 +651,6 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
       selectedGuideId: null,
       toolMode: 'select',
       transformMode: 'move',
-      multiSelectMode: allIds.length > 1,
       propsSidebarOpen: nextPropsOpen,
       statusToast: `تم تحديد جميع الألواح (${allIds.length})`,
     })
@@ -1725,6 +1724,28 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
     if (!target || target.materialId === materialId) return
 
     const nextPanels = panels.map((p) => (p.id === id ? { ...p, materialId } : p))
+    saveAutosave(nextPanels, guides, get().currentDesignName, get().currentDesignId)
+
+    set({
+      panels: nextPanels,
+      past: pushPast(past, panels, guides),
+      future: [],
+    })
+  },
+
+  updateSelectedPanelsMaterial: (materialId) => {
+    const { panels, guides, past, selectedPanelIds } = get()
+    if (selectedPanelIds.length === 0) return
+
+    const selectedSet = new Set(selectedPanelIds)
+    const hasAnyChange = panels.some(
+      (p) => selectedSet.has(p.id) && p.materialId !== materialId
+    )
+    if (!hasAnyChange) return
+
+    const nextPanels = panels.map((p) =>
+      selectedSet.has(p.id) ? { ...p, materialId } : p
+    )
     saveAutosave(nextPanels, guides, get().currentDesignName, get().currentDesignId)
 
     set({

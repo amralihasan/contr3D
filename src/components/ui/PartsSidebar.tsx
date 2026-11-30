@@ -100,7 +100,6 @@ export function PartsSidebar({ onCloseMobile }: PartsSidebarProps) {
   const applyCustomTemplate = useDesignStore((s) => s.applyCustomTemplate)
   const removeCustomTemplate = useDesignStore((s) => s.removeCustomTemplate)
   const selectPanel = useDesignStore((s) => s.selectPanel)
-  const togglePanelSelection = useDesignStore((s) => s.togglePanelSelection)
   const deletePanel = useDesignStore((s) => s.deletePanel)
   const resetToStarterTemplate = useDesignStore((s) => s.resetToStarterTemplate)
   const newEmptyDesign = useDesignStore((s) => s.newEmptyDesign)
@@ -562,11 +561,10 @@ export function PartsSidebar({ onCloseMobile }: PartsSidebarProps) {
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      if (multiSelectMode) {
-                        togglePanelSelection(panel.id)
-                      } else {
-                        selectPanel(panel.id)
+                    onClick={(e) => {
+                      const isMulti = e.ctrlKey || e.metaKey
+                      selectPanel(panel.id, isMulti)
+                      if (!isMulti && !multiSelectMode) {
                         onCloseMobile?.()
                       }
                     }}
