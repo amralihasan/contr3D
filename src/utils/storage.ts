@@ -51,6 +51,20 @@ export interface UiPreferences {
   partsSidebarOpen: boolean
   propsSidebarOpen: boolean
   autoSaveEnabled: boolean
+  showQuickActionBar: boolean
+  showTopShortcutButtons: boolean
+  contextMenuEnabled: boolean
+  keyboardShortcutsEnabled: boolean
+}
+
+const DEFAULT_UI_PREFERENCES: UiPreferences = {
+  partsSidebarOpen: true,
+  propsSidebarOpen: false,
+  autoSaveEnabled: true,
+  showQuickActionBar: true,
+  showTopShortcutButtons: true,
+  contextMenuEnabled: true,
+  keyboardShortcutsEnabled: true,
 }
 
 export function deepClone<T>(value: T): T {
@@ -342,23 +356,45 @@ export function loadUiPreferences(): UiPreferences {
   try {
     const raw = safeGetLocalItem(UI_PREFS_STORAGE_KEY)
     if (!raw) {
-      return { partsSidebarOpen: true, propsSidebarOpen: false, autoSaveEnabled: true }
+      return { ...DEFAULT_UI_PREFERENCES }
     }
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object') {
-      return { partsSidebarOpen: true, propsSidebarOpen: false, autoSaveEnabled: true }
+      return { ...DEFAULT_UI_PREFERENCES }
     }
     const obj = parsed as Record<string, unknown>
     return {
       partsSidebarOpen:
-        typeof obj.partsSidebarOpen === 'boolean' ? obj.partsSidebarOpen : true,
+        typeof obj.partsSidebarOpen === 'boolean'
+          ? obj.partsSidebarOpen
+          : DEFAULT_UI_PREFERENCES.partsSidebarOpen,
       propsSidebarOpen:
-        typeof obj.propsSidebarOpen === 'boolean' ? obj.propsSidebarOpen : false,
+        typeof obj.propsSidebarOpen === 'boolean'
+          ? obj.propsSidebarOpen
+          : DEFAULT_UI_PREFERENCES.propsSidebarOpen,
       autoSaveEnabled:
-        typeof obj.autoSaveEnabled === 'boolean' ? obj.autoSaveEnabled : true,
+        typeof obj.autoSaveEnabled === 'boolean'
+          ? obj.autoSaveEnabled
+          : DEFAULT_UI_PREFERENCES.autoSaveEnabled,
+      showQuickActionBar:
+        typeof obj.showQuickActionBar === 'boolean'
+          ? obj.showQuickActionBar
+          : DEFAULT_UI_PREFERENCES.showQuickActionBar,
+      showTopShortcutButtons:
+        typeof obj.showTopShortcutButtons === 'boolean'
+          ? obj.showTopShortcutButtons
+          : DEFAULT_UI_PREFERENCES.showTopShortcutButtons,
+      contextMenuEnabled:
+        typeof obj.contextMenuEnabled === 'boolean'
+          ? obj.contextMenuEnabled
+          : DEFAULT_UI_PREFERENCES.contextMenuEnabled,
+      keyboardShortcutsEnabled:
+        typeof obj.keyboardShortcutsEnabled === 'boolean'
+          ? obj.keyboardShortcutsEnabled
+          : DEFAULT_UI_PREFERENCES.keyboardShortcutsEnabled,
     }
   } catch {
-    return { partsSidebarOpen: true, propsSidebarOpen: false, autoSaveEnabled: true }
+    return { ...DEFAULT_UI_PREFERENCES }
   }
 }
 

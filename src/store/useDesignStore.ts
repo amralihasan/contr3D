@@ -201,6 +201,11 @@ const initialUiPrefs = loadUiPreferences()
 
 export type ImageExportMode = 'clean' | 'transparent' | 'three_angles' | 'sketch' | 'ecommerce'
 export type RenderMode = 'normal' | 'sketch' | 'ecommerce_white'
+export type ShortcutPreferenceKey =
+  | 'showQuickActionBar'
+  | 'showTopShortcutButtons'
+  | 'contextMenuEnabled'
+  | 'keyboardShortcutsEnabled'
 
 interface DesignState {
   panels: FurniturePanel[]
@@ -245,6 +250,10 @@ interface DesignState {
   focusMode: boolean
   preFocusPartsOpen: boolean
   preFocusPropsOpen: boolean
+  showQuickActionBar: boolean
+  showTopShortcutButtons: boolean
+  contextMenuEnabled: boolean
+  keyboardShortcutsEnabled: boolean
   statusToast: string | null
 
   cameraPreset: CameraPreset
@@ -391,6 +400,8 @@ interface DesignState {
   savedSignature: string
   hasUnsavedChanges: boolean
   toggleAutoSave: () => void
+  toggleShortcutPreference: (key: ShortcutPreferenceKey) => void
+  setAllShortcutPreferences: (enabled: boolean) => void
   performAutoSave: () => Promise<boolean>
   clearDesignsError: () => void
   refreshSavedDesigns: () => Promise<SavedDesignSummary[]>
@@ -523,6 +534,10 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
   focusMode: false,
   preFocusPartsOpen: initialUiPrefs.partsSidebarOpen,
   preFocusPropsOpen: initialUiPrefs.propsSidebarOpen,
+  showQuickActionBar: initialUiPrefs.showQuickActionBar,
+  showTopShortcutButtons: initialUiPrefs.showTopShortcutButtons,
+  contextMenuEnabled: initialUiPrefs.contextMenuEnabled,
+  keyboardShortcutsEnabled: initialUiPrefs.keyboardShortcutsEnabled,
   statusToast: null,
 
   cameraPreset: 'perspective',
@@ -1959,6 +1974,23 @@ export const useDesignStore = create<DesignState>((rawSet, get) => {
       autoSaveEnabled: next,
       statusToast: next ? 'تم تفعيل الحفظ التلقائي كل 5 دقائق' : 'تم إيقاف الحفظ التلقائي',
     })
+  },
+
+  toggleShortcutPreference: (key) => {
+    const next = !get()[key]
+    saveUiPreferences({ [key]: next })
+    set({ [key]: next } as Partial<DesignState>)
+  },
+
+  setAllShortcutPreferences: (enabled) => {
+    const patch = {
+      showQuickActionBar: enabled,
+      showTopShortcutButtons: enabled,
+      contextMenuEnabled: enabled,
+      keyboardShortcutsEnabled: enabled,
+    }
+    saveUiPreferences(patch)
+    set(patch)
   },
 
   clearDesignsError: () => set({ designsError: null }),
