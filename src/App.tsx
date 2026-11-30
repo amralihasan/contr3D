@@ -59,6 +59,9 @@ function WorkspaceApp() {
   const togglePartsSidebar = useDesignStore((s) => s.togglePartsSidebar)
   const togglePropsSidebar = useDesignStore((s) => s.togglePropsSidebar)
   const toggleFocusMode = useDesignStore((s) => s.toggleFocusMode)
+  const showQuickActionBar = useDesignStore((s) => s.showQuickActionBar)
+  const contextMenuEnabled = useDesignStore((s) => s.contextMenuEnabled)
+  const keyboardShortcutsEnabled = useDesignStore((s) => s.keyboardShortcutsEnabled)
 
   const selectedPanelId = useDesignStore((s) => s.selectedPanelId)
   const selectedPanelIds = useDesignStore((s) => s.selectedPanelIds)
@@ -148,6 +151,33 @@ function WorkspaceApp() {
           target.isContentEditable)
 
       if (isInput) return
+
+      if (e.key === 'Escape') {
+        if (contextMenuPos) {
+          setContextMenuPos(null)
+        } else if (ecommerceExportOpen) {
+          setEcommerceExportOpen(false)
+        } else if (aiDesignOpen) {
+          setAiDesignOpen(false)
+        } else if (pricingSettingsOpen) {
+          setPricingSettingsOpen(false)
+        } else if (workshopReportOpen) {
+          setWorkshopReportOpen(false)
+        } else if (designsModalOpen) {
+          setDesignsModalOpen(false)
+        } else if (activeReferenceEdge) {
+          setActiveReferenceEdge(null)
+        } else if (toolMode === 'tape') {
+          setToolMode('select')
+        } else if (selectedGuideId) {
+          selectGuide(null)
+        } else if (selectedPanelIds.length > 0) {
+          selectPanel(null)
+        }
+        return
+      }
+
+      if (!keyboardShortcutsEnabled) return
 
       const mod = e.ctrlKey || e.metaKey
       const code = e.code
@@ -361,35 +391,12 @@ function WorkspaceApp() {
         nudgeSelectedPanels(dx, dy, dz)
         return
       }
-
-      if (e.key === 'Escape') {
-        if (contextMenuPos) {
-          setContextMenuPos(null)
-        } else if (ecommerceExportOpen) {
-          setEcommerceExportOpen(false)
-        } else if (aiDesignOpen) {
-          setAiDesignOpen(false)
-        } else if (pricingSettingsOpen) {
-          setPricingSettingsOpen(false)
-        } else if (workshopReportOpen) {
-          setWorkshopReportOpen(false)
-        } else if (designsModalOpen) {
-          setDesignsModalOpen(false)
-        } else if (activeReferenceEdge) {
-          setActiveReferenceEdge(null)
-        } else if (toolMode === 'tape') {
-          setToolMode('select')
-        } else if (selectedGuideId) {
-          selectGuide(null)
-        } else if (selectedPanelIds.length > 0) {
-          selectPanel(null)
-        }
-      }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    keyboardShortcutsEnabled,
     undo,
     redo,
     copySelected,
@@ -474,7 +481,7 @@ function WorkspaceApp() {
         <main
           className="relative h-full min-w-0 flex-1 select-none"
           onContextMenu={(e) => {
-            if (toolMode !== 'select') return
+            if (!contextMenuEnabled || toolMode !== 'select') return
             const state = useDesignStore.getState()
             if (state.selectedPanelIds.length > 0 || state.clipboard.length > 0) {
               e.preventDefault()
@@ -555,12 +562,12 @@ function WorkspaceApp() {
                 </div>
               )}
 
-              <QuickActionMenu />
+              {showQuickActionBar && <QuickActionMenu />}
             </div>
           )}
 
           {/* قائمة الكليك يمين الموضعية على الكمبيوتر */}
-          {contextMenuPos && (
+          {contextMenuPos && contextMenuEnabled && (
             <QuickActionMenu
               contextMenuPosition={contextMenuPos}
               onCloseContextMenu={() => setContextMenuPos(null)}

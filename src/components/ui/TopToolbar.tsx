@@ -39,8 +39,35 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useDesignStore } from '../../store/useDesignStore'
+import { useDesignStore, type ShortcutPreferenceKey } from '../../store/useDesignStore'
 import { DimensionPlacementControls } from './DimensionPlacementControls'
+
+const SHORTCUT_TOGGLE_ITEMS: {
+  key: ShortcutPreferenceKey
+  label: string
+  description: string
+}[] = [
+  {
+    key: 'showQuickActionBar',
+    label: 'شريط الإجراءات العائم',
+    description: 'الأزرار العائمة أسفل المشهد عند تحديد قطعة',
+  },
+  {
+    key: 'showTopShortcutButtons',
+    label: 'أزرار الاختصارات السريعة',
+    description: 'تصميم جديد، حفظ سريع، وفتح التصاميم في الشريط العلوي',
+  },
+  {
+    key: 'contextMenuEnabled',
+    label: 'قائمة الكليك يمين',
+    description: 'القائمة الموضعية عند النقر بالزر الأيمن على المشهد',
+  },
+  {
+    key: 'keyboardShortcutsEnabled',
+    label: 'اختصارات لوحة المفاتيح',
+    description: 'اختصارات Ctrl+S، Ctrl+O، Alt+N، النسخ والحذف',
+  },
+]
 
 interface TopToolbarProps {
   onOpenDesignsModal: () => void
@@ -123,6 +150,22 @@ export function TopToolbar({
   const newEmptyDesign = useDesignStore((s) => s.newEmptyDesign)
   const panelsCount = useDesignStore((s) => s.panels.length)
   const selectedPanelIds = useDesignStore((s) => s.selectedPanelIds)
+  const showQuickActionBar = useDesignStore((s) => s.showQuickActionBar)
+  const showTopShortcutButtons = useDesignStore((s) => s.showTopShortcutButtons)
+  const contextMenuEnabled = useDesignStore((s) => s.contextMenuEnabled)
+  const keyboardShortcutsEnabled = useDesignStore((s) => s.keyboardShortcutsEnabled)
+  const toggleShortcutPreference = useDesignStore((s) => s.toggleShortcutPreference)
+  const setAllShortcutPreferences = useDesignStore((s) => s.setAllShortcutPreferences)
+
+  const shortcutPrefValues: Record<ShortcutPreferenceKey, boolean> = {
+    showQuickActionBar,
+    showTopShortcutButtons,
+    contextMenuEnabled,
+    keyboardShortcutsEnabled,
+  }
+  const enabledShortcutsCount = SHORTCUT_TOGGLE_ITEMS.filter(
+    (item) => shortcutPrefValues[item.key]
+  ).length
 
   const formatSaveTime = (ts: number) => {
     try {
@@ -148,6 +191,11 @@ export function TopToolbar({
   const mainMenuBtnRef = useRef<HTMLButtonElement | null>(null)
   const mainMenuPopoverRef = useRef<HTMLDivElement | null>(null)
 
+  const [displayMenuOpen, setDisplayMenuOpen] = useState(false)
+  const [displayMenuPos, setDisplayMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const displayMenuBtnRef = useRef<HTMLButtonElement | null>(null)
+  const displayMenuPopoverRef = useRef<HTMLDivElement | null>(null)
+
   const [systemMenuOpen, setSystemMenuOpen] = useState(false)
   const [systemMenuPos, setSystemMenuPos] = useState<{ top: number; left: number } | null>(null)
   const systemMenuBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -160,7 +208,7 @@ export function TopToolbar({
   const dimsPopoverRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!mainMenuOpen && !dimsMenuOpen && !systemMenuOpen) return
+    if (!mainMenuOpen && !dimsMenuOpen && !systemMenuOpen && !displayMenuOpen) return
     const onOutside = (e: PointerEvent) => {
       const target = e.target as Node
       if (
@@ -170,6 +218,13 @@ export function TopToolbar({
       ) {
         setMainMenuOpen(false)
         setExportSubOpen(false)
+      }
+      if (
+        displayMenuOpen &&
+        (!displayMenuBtnRef.current || !displayMenuBtnRef.current.contains(target)) &&
+        (!displayMenuPopoverRef.current || !displayMenuPopoverRef.current.contains(target))
+      ) {
+        setDisplayMenuOpen(false)
       }
       if (
         systemMenuOpen &&
@@ -194,6 +249,10 @@ export function TopToolbar({
           setMainMenuOpen(false)
           setExportSubOpen(false)
         }
+        if (displayMenuOpen) {
+          e.stopPropagation()
+          setDisplayMenuOpen(false)
+        }
         if (systemMenuOpen) {
           e.stopPropagation()
           setSystemMenuOpen(false)
@@ -210,11 +269,15 @@ export function TopToolbar({
       window.removeEventListener('pointerdown', onOutside)
       window.removeEventListener('keydown', onKeyDown, { capture: true })
     }
-  }, [mainMenuOpen, dimsMenuOpen, systemMenuOpen])
+  }, [mainMenuOpen, dimsMenuOpen, systemMenuOpen, displayMenuOpen])
 
   const closeMainMenu = () => {
     setMainMenuOpen(false)
     setExportSubOpen(false)
+  }
+
+  const closeDisplayMenu = () => {
+    setDisplayMenuOpen(false)
   }
 
   const closeSystemMenu = () => {
@@ -263,6 +326,7 @@ export function TopToolbar({
               return
             }
             setDimsMenuOpen(false)
+            setDisplayMenuOpen(false)
             setSystemMenuOpen(false)
             const rect = (mainMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
             const menuWidth = 288
@@ -296,6 +360,52 @@ export function TopToolbar({
         </button>
 
         <button
+          ref={displayMenuBtnRef}
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (displayMenuOpen) {
+              closeDisplayMenu()
+              return
+            }
+            setDimsMenuOpen(false)
+            closeMainMenu()
+            closeSystemMenu()
+            const rect = (displayMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
+            const menuWidth = 304
+            const left = Math.max(
+              8,
+              Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth)
+            )
+            const top = rect.bottom + 8
+            setDisplayMenuPos({ top, left })
+            setDisplayMenuOpen(true)
+          }}
+          aria-expanded={displayMenuOpen}
+          className={`relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition active:scale-[0.98] ${
+            displayMenuOpen
+              ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md'
+              : 'border-slate-700/90 bg-slate-800/90 text-slate-100 hover:bg-slate-800'
+          }`}
+          title="العرض (التحكم في إظهار وإخفاء قوائم وأزرار الاختصارات)"
+        >
+          <Eye className="h-4 w-4 text-sky-400" />
+          <span>العرض</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${displayMenuOpen ? 'rotate-180' : ''}`}
+          />
+          {enabledShortcutsCount < SHORTCUT_TOGGLE_ITEMS.length && !displayMenuOpen && (
+            <span
+              className="tabular-nums rounded-md bg-slate-950/75 px-1.5 py-0.5 text-[10px] text-amber-300"
+              title={`${enabledShortcutsCount} من ${SHORTCUT_TOGGLE_ITEMS.length} مفعّل`}
+            >
+              {enabledShortcutsCount}/{SHORTCUT_TOGGLE_ITEMS.length}
+            </span>
+          )}
+        </button>
+
+        <button
           ref={systemMenuBtnRef}
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
@@ -307,6 +417,7 @@ export function TopToolbar({
             }
             setDimsMenuOpen(false)
             closeMainMenu()
+            closeDisplayMenu()
             const rect = (systemMenuBtnRef.current ?? e.currentTarget).getBoundingClientRect()
             const menuWidth = 280
             const left = Math.max(
@@ -385,47 +496,51 @@ export function TopToolbar({
           </button>
         </div>
 
-        <div className="mx-0.5 h-5 w-px shrink-0 bg-slate-800" />
+        {showTopShortcutButtons && (
+          <>
+            <div className="mx-0.5 h-5 w-px shrink-0 bg-slate-800" />
 
-        {/* اختصارات المشروع السريعة: تصميم جديد، حفظ سريع، التصاميم */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleStartNewDesign}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
-            title="تصميم جديد (Alt+N)"
-            aria-label="تصميم جديد"
-          >
-            <FilePlus className="h-4 w-4" />
-          </button>
+            {/* اختصارات المشروع السريعة: تصميم جديد، حفظ سريع، التصاميم */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleStartNewDesign}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
+                title="تصميم جديد (Alt+N)"
+                aria-label="تصميم جديد"
+              >
+                <FilePlus className="h-4 w-4" />
+              </button>
 
-          <button
-            type="button"
-            onClick={onQuickSave}
-            disabled={quickSaveStatus === 'saving'}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-35"
-            title="حفظ سريع (Ctrl+S)"
-            aria-label="حفظ سريع"
-          >
-            {quickSaveStatus === 'saving' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
-            ) : quickSaveStatus === 'saved' ? (
-              <Check className="h-4 w-4 text-emerald-300" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-          </button>
+              <button
+                type="button"
+                onClick={onQuickSave}
+                disabled={quickSaveStatus === 'saving'}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-35"
+                title="حفظ سريع (Ctrl+S)"
+                aria-label="حفظ سريع"
+              >
+                {quickSaveStatus === 'saving' ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-300" />
+                ) : quickSaveStatus === 'saved' ? (
+                  <Check className="h-4 w-4 text-emerald-300" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={onOpenDesignsModal}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
-            title="فتح التصاميم (Ctrl+O)"
-            aria-label="فتح التصاميم"
-          >
-            <FolderOpen className="h-4 w-4" />
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={onOpenDesignsModal}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 transition hover:bg-slate-700"
+                title="فتح التصاميم (Ctrl+O)"
+                aria-label="فتح التصاميم"
+              >
+                <FolderOpen className="h-4 w-4" />
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       {/* المنتصف: أدوات التصميم الأساسية كأيقونات نظيفة مع Tooltips */}
@@ -518,6 +633,7 @@ export function TopToolbar({
                   return
                 }
                 closeMainMenu()
+                closeDisplayMenu()
                 closeSystemMenu()
                 const rect = (dimsBtnRef.current ?? e.currentTarget).getBoundingClientRect()
                 const popoverW = 264
@@ -976,6 +1092,81 @@ export function TopToolbar({
                       مفعّل
                     </span>
                   )}
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
+
+        {displayMenuOpen &&
+          displayMenuPos &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              ref={displayMenuPopoverRef}
+              dir="rtl"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{ top: displayMenuPos.top, left: displayMenuPos.left }}
+              className="custom-scrollbar fixed z-[9999] max-h-[calc(100dvh-72px)] w-[304px] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900/95 p-2.5 shadow-2xl backdrop-blur-md"
+            >
+              <div className="mb-2 flex items-center justify-between px-1.5">
+                <span className="text-[11px] font-extrabold text-slate-300">
+                  التحكم في قوائم وأزرار الاختصارات
+                </span>
+                <span className="tabular-nums text-[10px] font-bold text-amber-300">
+                  {enabledShortcutsCount}/{SHORTCUT_TOGGLE_ITEMS.length}
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                {SHORTCUT_TOGGLE_ITEMS.map((item) => {
+                  const enabled = shortcutPrefValues[item.key]
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() => toggleShortcutPreference(item.key)}
+                      className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-right transition ${
+                        enabled
+                          ? 'border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/15'
+                          : 'border-slate-800 bg-slate-950/60 hover:bg-slate-800/70'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-extrabold text-slate-100">{item.label}</div>
+                        <div className="mt-0.5 text-[10px] leading-snug text-slate-400">
+                          {item.description}
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                          enabled ? 'bg-emerald-500 justify-start' : 'bg-slate-700 justify-end'
+                        }`}
+                      >
+                        <span className="h-5 w-5 rounded-full bg-white shadow" />
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-1.5 border-t border-slate-800 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAllShortcutPreferences(true)}
+                  className="flex h-9 flex-1 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-500/20"
+                >
+                  تفعيل الكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllShortcutPreferences(false)}
+                  className="flex h-9 flex-1 items-center justify-center rounded-xl border border-slate-700 bg-slate-800/80 text-[11px] font-bold text-slate-300 transition hover:bg-slate-800 hover:text-white"
+                >
+                  إيقاف الكل
                 </button>
               </div>
             </div>,
