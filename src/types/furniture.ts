@@ -29,6 +29,8 @@ export type MaterialId =
   | 'grey'
   | 'light_oak'
   | 'dark_walnut'
+  | 'e2764'
+  | 'e2770'
 
 export type CameraPreset = 'perspective' | 'front' | 'side' | 'top'
 

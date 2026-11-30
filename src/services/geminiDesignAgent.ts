@@ -169,6 +169,8 @@ const SYSTEM_PROMPT = `أنت مهندس أثاث ونجارة خشب كونتر
    - "white" (أبيض)
    - "light_oak" (خشب فاتح / أرو)
    - "dark_walnut" (خشب غامق / جوز)
+   - "e2764" (خشب فاتح E2764)
+   - "e2770" (خشب بني دافئ E2770)
    - "grey" (رمادي)
    - "black" (أسود)`
 
@@ -178,6 +180,8 @@ function normalizeMaterial(raw: unknown): MaterialId {
   if (val === 'white') return 'white'
   if (val === 'black') return 'black'
   if (val === 'grey' || val === 'gray') return 'grey'
+  if (val === 'e2764' || val.includes('e2764')) return 'e2764'
+  if (val === 'e2770' || val.includes('e2770')) return 'e2770'
   if (val === 'dark_walnut' || val === 'walnut') return 'dark_walnut'
   if (val === 'light_oak' || val === 'oak') return 'light_oak'
   return 'light_oak'

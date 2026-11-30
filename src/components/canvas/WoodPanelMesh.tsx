@@ -1,6 +1,6 @@
 import { Edges } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { memo, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { MATERIALS } from '../../constants/materials'
 import { useDesignStore } from '../../store/useDesignStore'
@@ -13,7 +13,11 @@ import {
   buildExtrudedPanelGeometry,
   hasCustomPanelGeometry,
 } from '../../utils/panelGeometry'
-import { getMirrorTexture, getWoodTexture } from '../../utils/woodTextures'
+import {
+  getMirrorTexture,
+  getWoodTexture,
+  subscribeMaterialTexture,
+} from '../../utils/woodTextures'
 import { FurnitureBaseMesh } from './FurnitureBaseMesh'
 import { PanelHandle } from './PanelHandle'
 import type { TapePanelHandlers } from './TapeMeasureTool'
@@ -45,10 +49,19 @@ export const WoodPanelMesh = memo(function WoodPanelMesh({
   )
 
   const matSpec = MATERIALS[panel.materialId] ?? MATERIALS.light_oak
+  const [, setTextureVersion] = useState(0)
+
+  useEffect(() => {
+    if (!matSpec.textureUrl) return
+    return subscribeMaterialTexture(matSpec.textureUrl, () => {
+      setTextureVersion((v) => v + 1)
+    })
+  }, [matSpec.textureUrl])
+
+  const baseTexture = getWoodTexture(panel.materialId)
   const texture = useMemo(() => {
-    const tex = getWoodTexture(panel.materialId)
-    if (!tex) return null
-    const cloned = tex.clone()
+    if (!baseTexture) return null
+    const cloned = baseTexture.clone()
     const maxLen = Math.max(
       panel.dimensions.width,
       panel.dimensions.height,
@@ -59,7 +72,7 @@ export const WoodPanelMesh = memo(function WoodPanelMesh({
     cloned.needsUpdate = true
     return cloned
   }, [
-    panel.materialId,
+    baseTexture,
     panel.dimensions.width,
     panel.dimensions.height,
     panel.dimensions.depth,

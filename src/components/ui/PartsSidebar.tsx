@@ -585,7 +585,12 @@ export function PartsSidebar({ onCloseMobile }: PartsSidebarProps) {
                     ) : (
                       <span
                         className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-white/20"
-                        style={{ backgroundColor: mat?.swatch ?? '#94a3b8' }}
+                        style={{
+                          backgroundColor: mat?.swatch ?? '#94a3b8',
+                          backgroundImage: mat?.textureUrl ? `url(${mat.textureUrl})` : undefined,
+                          backgroundSize: mat?.textureUrl ? 'cover' : undefined,
+                          backgroundPosition: mat?.textureUrl ? 'center' : undefined,
+                        }}
                       />
                     )}
                     <div className="min-w-0 flex-1">

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { MATERIALS } from '../constants/materials'
 import { useDesignStore } from '../store/useDesignStore'
 import { usePricingStore, type PricingSettings } from '../store/usePricingStore'
 import {
@@ -6,6 +7,7 @@ import {
   getEffectivePanelHandle,
   getPanelCategory,
   type FurniturePanel,
+  type MaterialId,
 } from '../types/furniture'
 import { getPanelFaceSize } from './panelGeometry'
 import { roundTo } from './snapping'
@@ -15,6 +17,7 @@ export type SheetThicknessKey = '6mm' | '8mm' | '18mm' | '22mm'
 export interface SheetThicknessSummary {
   key: SheetThicknessKey
   label: string
+  materialLabels: string[]
   areaSqm: number
   areaWithWasteSqm: number
   sheetsApprox: number
@@ -134,6 +137,12 @@ export function calculateDesignPricing(
     '18mm': 0,
     '22mm': 0,
   }
+  const materialsByBucket: Record<SheetThicknessKey, Set<MaterialId>> = {
+    '6mm': new Set<MaterialId>(),
+    '8mm': new Set<MaterialId>(),
+    '18mm': new Set<MaterialId>(),
+    '22mm': new Set<MaterialId>(),
+  }
 
   let edgeMetersRaw = 0
   let doorCount = 0
@@ -151,6 +160,7 @@ export function calculateDesignPricing(
       const thicknessCm = getEffectivePanelThicknessCm(panel)
       const bucket = classifyThicknessBucket(thicknessCm)
       areaByBucketCm2[bucket] += faceAreaCm2
+      materialsByBucket[bucket].add(panel.materialId)
     }
 
     edgeMetersRaw += getEdgeMetersForPanel(panel)
@@ -200,6 +210,9 @@ export function calculateDesignPricing(
     sheetGroups.push({
       key: meta.key,
       label: meta.label,
+      materialLabels: Array.from(materialsByBucket[meta.key]).map(
+        (matId) => MATERIALS[matId]?.label ?? matId
+      ),
       areaSqm: roundTo(rawAreaCm2 / 10000, 2),
       areaWithWasteSqm: roundTo(withWasteCm2 / 10000, 2),
       sheetsApprox: roundTo(sheetsRaw, 2),
@@ -258,7 +271,7 @@ export function calculateDesignPricing(
   const woodRows: PricingLineRow[] = sheetGroups.map((g) => ({
     key: `wood_${g.key}`,
     label: g.label,
-    detail: `${g.areaWithWasteSqm} م² شاملة الهالك (~${g.sheetsApprox} لوح)`,
+    detail: `${g.materialLabels.length > 0 ? `${g.materialLabels.join(' + ')} · ` : ''}${g.areaWithWasteSqm} م² شاملة الهالك (~${g.sheetsApprox} لوح)`,
     cost: g.cost,
   }))
 

@@ -3,6 +3,85 @@ import { MATERIALS } from '../constants/materials'
 import type { MaterialId } from '../types/furniture'
 
 const textureCache = new Map<MaterialId, THREE.CanvasTexture>()
+const imageTextureCache = new Map<string, THREE.Texture>()
+const loadingTextureUrls = new Set<string>()
+const failedTextureUrls = new Set<string>()
+const textureListeners = new Map<string, Set<() => void>>()
+let sharedTextureLoader: THREE.TextureLoader | null = null
+
+function notifyTextureListeners(textureUrl: string) {
+  const listeners = textureListeners.get(textureUrl)
+  if (!listeners) return
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
+function ensureImageTextureLoading(textureUrl: string) {
+  if (
+    typeof window === 'undefined' ||
+    imageTextureCache.has(textureUrl) ||
+    loadingTextureUrls.has(textureUrl) ||
+    failedTextureUrls.has(textureUrl)
+  ) {
+    return
+  }
+
+  loadingTextureUrls.add(textureUrl)
+  if (!sharedTextureLoader) {
+    sharedTextureLoader = new THREE.TextureLoader()
+  }
+
+  sharedTextureLoader.load(
+    textureUrl,
+    (loadedTexture) => {
+      loadedTexture.wrapS = THREE.RepeatWrapping
+      loadedTexture.wrapT = THREE.RepeatWrapping
+      loadedTexture.colorSpace = THREE.SRGBColorSpace
+      loadedTexture.anisotropy = 4
+      loadedTexture.needsUpdate = true
+      imageTextureCache.set(textureUrl, loadedTexture)
+      loadingTextureUrls.delete(textureUrl)
+      failedTextureUrls.delete(textureUrl)
+      notifyTextureListeners(textureUrl)
+    },
+    undefined,
+    () => {
+      loadingTextureUrls.delete(textureUrl)
+      failedTextureUrls.add(textureUrl)
+      notifyTextureListeners(textureUrl)
+    }
+  )
+}
+
+/**
+ * الاشتراك في اكتمال تحميل صورة الخامة عبر THREE.TextureLoader
+ */
+export function subscribeMaterialTexture(
+  textureUrl: string,
+  onReady: () => void
+): () => void {
+  if (imageTextureCache.has(textureUrl) || failedTextureUrls.has(textureUrl)) {
+    return () => {}
+  }
+
+  let listeners = textureListeners.get(textureUrl)
+  if (!listeners) {
+    listeners = new Set()
+    textureListeners.set(textureUrl, listeners)
+  }
+  listeners.add(onReady)
+  ensureImageTextureLoading(textureUrl)
+
+  return () => {
+    const current = textureListeners.get(textureUrl)
+    if (!current) return
+    current.delete(onReady)
+    if (current.size === 0) {
+      textureListeners.delete(textureUrl)
+    }
+  }
+}
 
 function mulberry32(seed: number) {
   return function () {
@@ -14,11 +93,18 @@ function mulberry32(seed: number) {
 }
 
 /**
- * ينشئ نسيج خشب واقعي عبر HTML5 Canvas مع تخزين مؤقت (Cache) للأداء العالي
+ * يعيد نسيج الخشب (صورة حقيقية عبر TextureLoader أو نسيج Canvas مولد) مع Cache للأداء العالي
  */
-export function getWoodTexture(materialId: MaterialId): THREE.CanvasTexture | null {
+export function getWoodTexture(materialId: MaterialId): THREE.Texture | null {
   const spec = MATERIALS[materialId]
   if (!spec.hasWoodGrain) return null
+
+  if (spec.textureUrl) {
+    const cachedImage = imageTextureCache.get(spec.textureUrl)
+    if (cachedImage) return cachedImage
+    ensureImageTextureLoading(spec.textureUrl)
+    return null
+  }
 
   const cached = textureCache.get(materialId)
   if (cached) return cached

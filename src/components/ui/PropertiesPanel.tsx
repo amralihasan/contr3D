@@ -852,20 +852,24 @@ export function PropertiesPanel({ onCloseMobile }: PropertiesPanelProps) {
                     key={mat.id}
                     type="button"
                     onClick={() => setPanelMaterial(panel.id, mat.id)}
-                    className={`flex h-9 items-center justify-between rounded-xl border px-2.5 transition ${
+                    className={`flex min-h-[42px] items-center justify-between rounded-xl border px-2.5 py-1.5 transition ${
                       active
                         ? 'border-amber-500 bg-amber-500/15 text-amber-100'
                         : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:bg-slate-800/70'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       <span
-                        className="h-5 w-5 rounded-md shadow-inner ring-1 ring-white/20"
+                        className="h-6 w-6 shrink-0 rounded-md shadow-inner ring-1 ring-white/25"
                         style={{
                           backgroundColor: mat.swatch,
-                          backgroundImage: mat.hasWoodGrain
-                            ? 'repeating-linear-gradient(90deg, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 2px, transparent 2px, transparent 6px)'
-                            : undefined,
+                          backgroundImage: mat.textureUrl
+                            ? `url(${mat.textureUrl})`
+                            : mat.hasWoodGrain
+                              ? 'repeating-linear-gradient(90deg, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 2px, transparent 2px, transparent 6px)'
+                              : undefined,
+                          backgroundSize: mat.textureUrl ? 'cover' : undefined,
+                          backgroundPosition: mat.textureUrl ? 'center' : undefined,
                         }}
                       />
                       <span className="text-xs font-bold">{mat.label}</span>

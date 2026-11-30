@@ -25,7 +25,12 @@ export function SheetNestingDiagram({ sheet, printMode = false }: SheetNestingDi
         <div className="flex items-center gap-2 font-bold">
           <span
             className="h-3.5 w-3.5 rounded-full ring-1 ring-slate-400/50"
-            style={{ backgroundColor: matSpec.swatch }}
+            style={{
+              backgroundColor: matSpec.swatch,
+              backgroundImage: matSpec.textureUrl ? `url(${matSpec.textureUrl})` : undefined,
+              backgroundSize: matSpec.textureUrl ? 'cover' : undefined,
+              backgroundPosition: matSpec.textureUrl ? 'center' : undefined,
+            }}
           />
           <span>
             لوح #{sheet.sheetNumber} — {sheet.materialLabel} ({sheet.thicknessMm} مم)
