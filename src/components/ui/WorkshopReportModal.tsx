@@ -6,28 +6,22 @@ import {
   LayoutGrid,
   Printer,
   RotateCcw,
+  Save,
   Scissors,
   X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDesignStore } from '../../store/useDesignStore'
-import type { PricingConfig } from '../../types/furniture'
-import {
-  computeCostEstimate,
-  formatEgp,
-  type CostEstimateReport,
-  type PricingFieldKey,
-} from '../../utils/costCalculator'
+import { usePricingStore } from '../../store/usePricingStore'
 import { buildCutListReport } from '../../utils/cutList'
 import { computeOverallDimensions } from '../../utils/dimensions'
-import { formatCurrencyEgp, useLiveDesignPricing } from '../../utils/pricingCalculator'
-import { DEFAULT_KERF_CM, optimizeSheetNesting } from '../../utils/sheetOptimizer'
 import {
-  DEFAULT_PRICING_CONFIG,
-  loadPricingConfig,
-  savePricingConfig,
-} from '../../utils/storage'
+  formatCurrencyEgp,
+  useLiveDesignPricing,
+  type DesignPricingBreakdown,
+} from '../../utils/pricingCalculator'
+import { DEFAULT_KERF_CM, optimizeSheetNesting } from '../../utils/sheetOptimizer'
 import { SheetNestingDiagram } from './SheetNestingDiagram'
 
 interface WorkshopReportModalProps {
@@ -38,66 +32,81 @@ interface WorkshopReportModalProps {
 
 type ReportTab = 'cutlist' | 'nesting' | 'cost' | 'export'
 
-function PrintableCostSummary({ cost }: { cost: CostEstimateReport }) {
+function PrintableCostSummary({ pricing }: { pricing: DesignPricingBreakdown }) {
+  const visibleRows = pricing.rows.filter((row) => row.cost > 0)
+  const fabricationCost =
+    pricing.totalWoodCost +
+    pricing.cuttingCost +
+    pricing.edgeBandingCost +
+    pricing.accessoriesCost
+
   return (
     <div className="mt-5">
       <h4 className="mb-2 text-sm font-extrabold text-slate-900">
-        ملخص التكلفة التقديرية والتسعير
+        ملخص التكلفة والتسعير
       </h4>
       <table className="mb-3 w-full border-collapse border border-slate-300 text-right text-xs">
         <thead className="bg-slate-100">
           <tr>
             <th className="border border-slate-300 px-2.5 py-1.5">البند</th>
-            <th className="border border-slate-300 px-2.5 py-1.5">الكمية</th>
-            <th className="border border-slate-300 px-2.5 py-1.5">سعر الوحدة</th>
-            <th className="border border-slate-300 px-2.5 py-1.5">الإجمالي</th>
+            <th className="border border-slate-300 px-2.5 py-1.5">التفاصيل المحسوبة</th>
+            <th className="border border-slate-300 px-2.5 py-1.5 text-left">التكلفة</th>
           </tr>
         </thead>
         <tbody>
-          {cost.lineItems
-            .filter((item) => item.quantity > 0)
-            .map((item) => (
-              <tr key={item.key}>
-                <td className="border border-slate-300 px-2.5 py-1.5 font-bold">
-                  {item.label}
-                </td>
-                <td className="tabular-nums border border-slate-300 px-2.5 py-1.5">
-                  {item.quantity} {item.unitLabel}
-                </td>
-                <td className="tabular-nums border border-slate-300 px-2.5 py-1.5">
-                  {formatEgp(item.unitPrice)}
-                </td>
-                <td className="tabular-nums border border-slate-300 px-2.5 py-1.5 font-bold">
-                  {formatEgp(item.totalCost)}
-                </td>
-              </tr>
-            ))}
+          {visibleRows.map((row) => (
+            <tr key={row.key}>
+              <td className="border border-slate-300 px-2.5 py-1.5 font-bold">
+                {row.label}
+              </td>
+              <td className="border border-slate-300 px-2.5 py-1.5 text-slate-600">
+                {row.detail}
+              </td>
+              <td className="tabular-nums border border-slate-300 px-2.5 py-1.5 text-left font-bold">
+                {formatCurrencyEgp(row.cost)}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
-      <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs sm:grid-cols-4">
+      <div
+        className={`grid grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs ${
+          pricing.fixedProductCosts > 0 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+        }`}
+      >
         <div>
-          <span className="text-slate-600">تكلفة الخامات: </span>
+          <span className="text-slate-600">الخامات والتجهيز: </span>
           <span className="tabular-nums font-extrabold text-slate-900">
-            {formatEgp(cost.materialsCost)}
+            {formatCurrencyEgp(fabricationCost)}
           </span>
         </div>
         <div>
           <span className="text-slate-600">المصنعية والتجميع: </span>
           <span className="tabular-nums font-extrabold text-slate-900">
-            {formatEgp(cost.laborCost)}
+            {formatCurrencyEgp(pricing.laborCost)}
           </span>
         </div>
+        {pricing.fixedProductCosts > 0 && (
+          <div>
+            <span className="text-slate-600">مصاريف ثابتة للمنتج: </span>
+            <span className="tabular-nums font-extrabold text-slate-900">
+              {formatCurrencyEgp(pricing.fixedProductCosts)}
+            </span>
+          </div>
+        )}
         <div>
-          <span className="text-slate-600">التكلفة الإجمالية: </span>
+          <span className="text-slate-600">إجمالي التكلفة: </span>
           <span className="tabular-nums font-extrabold text-slate-900">
-            {formatEgp(cost.totalCost)}
+            {formatCurrencyEgp(pricing.totalManufacturingCost)}
           </span>
         </div>
         <div>
-          <span className="text-slate-600">سعر البيع ({cost.profitMarginPercent}%): </span>
+          <span className="text-slate-600">
+            سعر البيع ({pricing.profitMarginPercent}%):{' '}
+          </span>
           <span className="tabular-nums font-extrabold text-emerald-800">
-            {formatEgp(cost.suggestedSellingPrice)}
+            {formatCurrencyEgp(pricing.suggestedSellingPrice)}
           </span>
         </div>
       </div>
@@ -138,13 +147,18 @@ function WorkshopReportModalContent({
 }) {
   const panels = useDesignStore((s) => s.panels)
   const currentDesignName = useDesignStore((s) => s.currentDesignName)
+  const pricingSettings = usePricingStore((s) => s.settings)
+  const updatePricingSettings = usePricingStore((s) => s.updateSettings)
+  const savePricingSettings = usePricingStore((s) => s.saveSettings)
+  const resetPricingDefaults = usePricingStore((s) => s.resetDefaults)
+  const isSavingPricing = usePricingStore((s) => s.isSaving)
   const livePricing = useLiveDesignPricing()
 
   const [activeTab, setActiveTab] = useState<ReportTab>('cutlist')
   const [kerfCm, setKerfCm] = useState<number>(DEFAULT_KERF_CM)
   const [respectWoodGrain, setRespectWoodGrain] = useState(false)
-  const [pricing, setPricing] = useState<PricingConfig>(() => loadPricingConfig())
   const [includeCostInPrint, setIncludeCostInPrint] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(() =>
     captureViewportScreenshot()
   )
@@ -155,26 +169,25 @@ function WorkshopReportModalContent({
     () => optimizeSheetNesting(cutReport.pieces, kerfCm, respectWoodGrain),
     [cutReport.pieces, kerfCm, respectWoodGrain]
   )
-  const costReport = useMemo(
-    () => computeCostEstimate(panels, cutReport, nestingReport, pricing),
-    [panels, cutReport, nestingReport, pricing]
-  )
   const overall = useMemo(() => computeOverallDimensions(panels), [panels])
 
-  const updatePricingField = (field: PricingFieldKey, rawValue: string) => {
-    const parsed = Number.parseFloat(rawValue)
-    const safeVal = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
-    setPricing((prev) => {
-      const next = { ...prev, [field]: safeVal }
-      savePricingConfig(next)
-      return next
-    })
-  }
+  const fabricationCost =
+    livePricing.totalWoodCost +
+    livePricing.cuttingCost +
+    livePricing.edgeBandingCost +
+    livePricing.accessoriesCost
 
-  const handleResetDefaultPricing = () => {
-    const next = { ...DEFAULT_PRICING_CONFIG }
-    setPricing(next)
-    savePricingConfig(next)
+  const visibleCostRows = useMemo(
+    () => livePricing.rows.filter((row) => row.cost > 0),
+    [livePricing.rows]
+  )
+
+  const handleQuickSavePricing = async () => {
+    const ok = await savePricingSettings()
+    if (ok) {
+      setSavedNotice(true)
+      window.setTimeout(() => setSavedNotice(false), 2200)
+    }
   }
 
   const formattedDate = useMemo(() => {
@@ -541,28 +554,32 @@ function WorkshopReportModalContent({
                   </div>
                 )}
 
-                {/* التبويب 3: حاسبة التكلفة والتسعير */}
+                {/* التبويب 3: حاسبة التكلفة والتسعير (موحدة مع إعدادات التسعير) */}
                 {activeTab === 'cost' && (
                   <div className="space-y-5">
                     {/* بطاقات ملخص التكلفة والتسعير */}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-                        <div className="text-xs font-bold text-slate-400">تكلفة الخامات والإكسسوارات</div>
+                        <div className="text-xs font-bold text-slate-400">
+                          تكلفة الخامات والتجهيز
+                        </div>
                         <div className="tabular-nums mt-1 text-2xl font-extrabold text-sky-300">
-                          {formatEgp(costReport.materialsCost)}
+                          {formatCurrencyEgp(fabricationCost)}
                         </div>
                         <div className="mt-1 text-[11px] text-slate-500">
-                          خشب + شريط حرف + إكسسوارات ومرايا
+                          خشب + تقطيع + شريط حرف + إكسسوارات
                         </div>
                       </div>
 
                       <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4">
-                        <div className="text-xs font-bold text-amber-200">التكلفة الإجمالية</div>
+                        <div className="text-xs font-bold text-amber-200">إجمالي التكلفة</div>
                         <div className="tabular-nums mt-1 text-2xl font-extrabold text-amber-300">
-                          {formatEgp(costReport.totalCost)}
+                          {formatCurrencyEgp(livePricing.totalManufacturingCost)}
                         </div>
                         <div className="mt-1 text-[11px] text-amber-200/75">
-                          شاملة المصنعية والتجميع ({formatEgp(costReport.laborCost)})
+                          تشمل المصنعية ({formatCurrencyEgp(livePricing.laborCost)})
+                          {livePricing.fixedProductCosts > 0 &&
+                            ` + مصاريف ثابتة (${formatCurrencyEgp(livePricing.fixedProductCosts)})`}
                         </div>
                       </div>
 
@@ -571,31 +588,40 @@ function WorkshopReportModalContent({
                           سعر البيع المقترح للعميل
                         </div>
                         <div className="tabular-nums mt-1 text-2xl font-extrabold text-emerald-300">
-                          {formatEgp(costReport.suggestedSellingPrice)}
+                          {formatCurrencyEgp(livePricing.suggestedSellingPrice)}
                         </div>
                         <div className="tabular-nums mt-1 text-[11px] font-semibold text-emerald-200/80">
-                          صافي الربح ({costReport.profitMarginPercent}%):{' '}
-                          {formatEgp(costReport.profitAmount)}
+                          صافي الربح ({livePricing.profitMarginPercent}%):{' '}
+                          {formatCurrencyEgp(livePricing.profitAmount)}
                         </div>
                       </div>
                     </div>
 
-                    {/* خانات المصنعية وهامش الربح وخيار الطباعة */}
+                    {/* تحكم سريع في المصنعية وهامش الربح وخيارات الحفظ والطباعة */}
                     <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-4 md:grid-cols-3">
                       <div>
                         <label
                           htmlFor="cost-labor-input"
                           className="mb-1.5 block text-xs font-bold text-slate-300"
                         >
-                          تكلفة المصنعية والتجميع (ج.م)
+                          {pricingSettings.laborMode === 'per_sheet'
+                            ? 'قيمة المصنعية لكل لوح (ج.م)'
+                            : pricingSettings.laborMode === 'percentage'
+                              ? 'نسبة المصنعية من التكلفة (%)'
+                              : 'قيمة المصنعية الثابتة (ج.م)'}
                         </label>
                         <input
                           id="cost-labor-input"
                           type="number"
                           min={0}
-                          step={50}
-                          value={pricing.laborCost}
-                          onChange={(e) => updatePricingField('laborCost', e.target.value)}
+                          step={pricingSettings.laborMode === 'percentage' ? 1 : 50}
+                          value={pricingSettings.laborValue}
+                          onChange={(e) => {
+                            const parsed = Number.parseFloat(e.target.value)
+                            updatePricingSettings({
+                              laborValue: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+                            })
+                          }}
                           className="tabular-nums h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-sm font-bold text-white outline-none focus:border-amber-500"
                         />
                       </div>
@@ -613,10 +639,14 @@ function WorkshopReportModalContent({
                           min={0}
                           max={300}
                           step={1}
-                          value={pricing.profitMarginPercent}
-                          onChange={(e) =>
-                            updatePricingField('profitMarginPercent', e.target.value)
-                          }
+                          value={pricingSettings.profitMarginPercent}
+                          onChange={(e) => {
+                            const parsed = Number.parseFloat(e.target.value)
+                            updatePricingSettings({
+                              profitMarginPercent:
+                                Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+                            })
+                          }}
                           className="tabular-nums h-11 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-sm font-bold text-white outline-none focus:border-emerald-500"
                         />
                       </div>
@@ -632,62 +662,69 @@ function WorkshopReportModalContent({
                           <span>تضمين التكلفة عند الطباعة</span>
                         </label>
 
-                        <button
-                          type="button"
-                          onClick={handleResetDefaultPricing}
-                          className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/60 px-3 text-[11px] font-bold text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          <span>استعادة الأسعار الافتراضية</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isSavingPricing}
+                            onClick={() => void handleQuickSavePricing()}
+                            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500/90 px-2.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            <span>{savedNotice ? 'تم الحفظ' : 'حفظ التغييرات'}</span>
+                          </button>
+
+                          {onOpenPricingSettings && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose()
+                                onOpenPricingSettings()
+                              }}
+                              className="flex h-9 items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 text-[11px] font-bold text-slate-200 transition hover:bg-slate-700"
+                              title="فتح صفحة إعدادات التسعير الكاملة"
+                            >
+                              <Calculator className="h-3.5 w-3.5 text-amber-400" />
+                              <span>كل الإعدادات</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => void resetPricingDefaults()}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/60 text-slate-400 transition hover:bg-slate-800 hover:text-slate-200"
+                            title="استعادة الأسعار الافتراضية"
+                            aria-label="استعادة الأسعار الافتراضية"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
 
-                    {/* جدول تفصيلي لبنود التكلفة وأسعار الوحدات القابلة للتعديل */}
+                    {/* جدول بنود التكلفة التفصيلي مطابق تماماً لصفحة التسعير */}
                     <div className="overflow-x-auto rounded-2xl border border-slate-800">
-                      <table className="w-full min-w-[640px] text-right text-xs">
+                      <table className="w-full min-w-[540px] text-right text-xs">
                         <thead className="bg-slate-950 text-slate-300">
                           <tr>
                             <th className="px-3.5 py-3 font-bold">البند</th>
-                            <th className="px-3.5 py-3 font-bold">الكمية المحسوبة</th>
-                            <th className="px-3.5 py-3 font-bold">سعر الوحدة (ج.م)</th>
-                            <th className="px-3.5 py-3 font-bold">الإجمالي</th>
+                            <th className="px-3.5 py-3 font-bold">التفاصيل المحسوبة</th>
+                            <th className="px-3.5 py-3 text-left font-bold">التكلفة</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800/80 bg-slate-900/60">
-                          {costReport.lineItems.map((item) => {
-                            const unused = item.quantity === 0
-                            return (
-                              <tr
-                                key={item.key}
-                                className={unused ? 'opacity-55 hover:opacity-90' : 'hover:bg-slate-800/40'}
-                              >
-                                <td className="px-3.5 py-2.5">
-                                  <div className="font-bold text-slate-100">{item.label}</div>
-                                  <div className="text-[11px] text-slate-400">{item.note}</div>
-                                </td>
-                                <td className="tabular-nums px-3.5 py-2.5 font-extrabold text-amber-200">
-                                  {item.quantity} {item.unitLabel}
-                                </td>
-                                <td className="px-3.5 py-2.5">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step={item.priceField === 'edgeBandingPricePerMeter' ? 1 : 10}
-                                    value={item.unitPrice}
-                                    onChange={(e) =>
-                                      updatePricingField(item.priceField, e.target.value)
-                                    }
-                                    className="tabular-nums h-10 w-28 rounded-xl border border-slate-700 bg-slate-950 px-2.5 text-center font-bold text-white outline-none focus:border-amber-500"
-                                    aria-label={`سعر ${item.label}`}
-                                  />
-                                </td>
-                                <td className="tabular-nums px-3.5 py-2.5 font-extrabold text-white">
-                                  {formatEgp(item.totalCost)}
-                                </td>
-                              </tr>
-                            )
-                          })}
+                          {visibleCostRows.map((row) => (
+                            <tr key={row.key} className="hover:bg-slate-800/40">
+                              <td className="px-3.5 py-2.5 font-bold text-slate-100">
+                                {row.label}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-[11px] text-slate-400">
+                                {row.detail}
+                              </td>
+                              <td className="tabular-nums px-3.5 py-2.5 text-left font-extrabold text-amber-200">
+                                {formatCurrencyEgp(row.cost)}
+                              </td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>
@@ -826,7 +863,7 @@ function WorkshopReportModalContent({
                         </div>
                       </div>
 
-                      {includeCostInPrint && <PrintableCostSummary cost={costReport} />}
+                      {includeCostInPrint && <PrintableCostSummary pricing={livePricing} />}
                     </div>
                   </div>
                 )}
@@ -937,7 +974,7 @@ function WorkshopReportModalContent({
             )}
           </div>
 
-          {includeCostInPrint && <PrintableCostSummary cost={costReport} />}
+          {includeCostInPrint && <PrintableCostSummary pricing={livePricing} />}
         </div>,
         document.body
       )}
